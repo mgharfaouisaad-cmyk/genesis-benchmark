@@ -3,7 +3,21 @@
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
-type Summary = { study_count?: number; participant_count?: number; observation_count?: number; report_count?: number; studies?: Array<Record<string, unknown>> };
+type Study = {
+  id: string; title: string; status: string; visibility: string; study_type: string;
+  country_code: string | null; participants: number; active_participants: number;
+  consented_participants: number; observations: number; observations_to_review: number;
+  reports: number; pending_invitations: number; created_at: string;
+};
+type Summary = {
+  studies: Study[];
+  totals: { studies: number; participants: number; observations: number; reports: number };
+};
+
+const statusLabel: Record<string,string> = {
+  draft: "Brouillon", collecting: "Collecte", analyzing: "Analyse",
+  published: "Publié", archived: "Archivé"
+};
 
 export default function Dashboard() {
   const [email,setEmail] = useState("");
@@ -22,7 +36,7 @@ export default function Dashboard() {
         setEmail(user.email ?? "");
         const { data, error: rpcError } = await supabase.rpc("benchmark_dashboard_summary");
         if (rpcError) throw rpcError;
-        if (active) setSummary((data ?? {}) as Summary);
+        if (active) setSummary(data as Summary);
       } catch (e) {
         if (active) setError(e instanceof Error ? e.message : "Impossible de charger le tableau de bord.");
       } finally { if (active) setLoading(false); }
@@ -38,10 +52,10 @@ export default function Dashboard() {
   }
 
   const cards = [
-    ["Études", summary?.study_count ?? 0],
-    ["Participants", summary?.participant_count ?? 0],
-    ["Observations", summary?.observation_count ?? 0],
-    ["Rapports", summary?.report_count ?? 0],
+    ["Études", summary?.totals?.studies ?? 0],
+    ["Participants", summary?.totals?.participants ?? 0],
+    ["Observations", summary?.totals?.observations ?? 0],
+    ["Rapports", summary?.totals?.reports ?? 0],
   ];
 
   return <main className="shell">
@@ -50,7 +64,9 @@ export default function Dashboard() {
     <div className="sectionhead"><div><h2>Vue d'ensemble</h2><p>Indicateurs de votre espace privé</p></div></div>
     {loading ? <p className="lead">Chargement de vos données…</p> : <section className="grid">{cards.map(([label,value])=><article className="tile" key={label}><div className="num">{value}</div><h3>{label}</h3><p>Données associées à votre compte</p></article>)}</section>}
     {error && <p className="message" role="alert">{error}</p>}
-    {!loading && summary && <section className="feature" style={{marginTop:16}}><h3>Vos études</h3><p>{summary.study_count ? "Vos études sont prises en compte dans les indicateurs ci-dessus." : "Aucune étude n'est encore associée à votre espace. Vous pourrez commencer dès que le parcours de création sera activé."}</p></section>}
+    {!loading && summary && <><div className="sectionhead"><div><h2>Vos études</h2><p>État d'avancement et qualité des données</p></div></div>
+      {summary.studies.length ? <section className="grid">{summary.studies.map(study=><article className="tile" key={study.id}><span className="status"><i/>{statusLabel[study.status] ?? study.status}</span><h3>{study.title}</h3><p>{study.country_code ?? "Pays non précisé"} · {study.visibility === "private" ? "Privée" : study.visibility}</p><p style={{marginTop:12}}>Participants : {study.participants} · Observations : {study.observations}</p><p>À vérifier : {study.observations_to_review} · Rapports : {study.reports}</p></article>)}</section> : <section className="feature"><h3>Aucune étude pour le moment</h3><p>Votre espace est prêt. Le parcours de création et de collecte sera activé dans la prochaine étape du produit.</p></section>}
+    </>}
     <footer className="footer"><span>© 2026 GENESIS Benchmark</span><span>Session sécurisée Supabase</span></footer>
   </main>;
 }
