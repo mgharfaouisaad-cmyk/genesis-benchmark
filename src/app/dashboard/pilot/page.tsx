@@ -30,7 +30,7 @@ const industryLabels: Record<string, string> = {
   isic_r4_u: "Organisations et organismes extraterritoriaux"
 };
 const industryLabel = (industry: Industry) => industryLabels[industry.code] ?? industry.name;
-type Metric = { id: string; metric_code: string; name: string; category: string; unit: string; value_type: string; direction: string; description: string };
+type Metric = { id: string; metric_code: string; name: string; category: string; unit: string; value_type: string; direction: string; description: string | null };
 const metricLabels: Record<string, string> = {
   customer_acquisition_cost: "Coût d’acquisition client", customer_retention_pct: "Taux de fidélisation client",
   current_ratio: "Ratio de liquidité générale", gross_margin_pct: "Marge brute", net_margin_pct: "Marge nette",
@@ -53,7 +53,7 @@ const metricDescriptions: Record<string, string> = {
 const metricCategoryLabels: Record<string, string> = { customer: "Clients", financial: "Finance", people: "Ressources humaines", productivity: "Productivité" };
 const metricUnitLabels: Record<string, string> = { currency_per_customer: "devise / client", currency_per_fte: "devise / ETP", ratio: "ratio" };
 const metricLabel = (metric: Metric) => metricLabels[metric.metric_code] ?? metric.name;
-const metricDescription = (metric: Metric) => metricDescriptions[metric.metric_code] ?? metric.description;
+const metricDescription = (metric: Metric) => metricDescriptions[metric.metric_code] ?? metric.description ?? "Définition non renseignée.";
 const metricCategoryLabel = (category: string) => metricCategoryLabels[category] ?? category;
 const metricUnitLabel = (unit: string) => metricUnitLabels[unit] ?? unit;
 type Program = {
