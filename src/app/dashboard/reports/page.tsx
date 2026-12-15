@@ -173,7 +173,7 @@ export default function ReportsPage() {
                 <td>{metricLabel(score.metric_code,score.metric_name)}<small>{score.period_start} → {score.period_end} · {score.peer_count} pairs</small></td>
                 <td>{formatValue(score.metric_code,score.observed_value,subjects[score.subject_id]?.currency ?? null)}</td>
                 <td>{score.percentile_rank === null ? "—" : score.percentile_rank.toFixed(1) + "e"}</td>
-                <td>{score.performance_score === null ? "Non défini" : score.performance_score.toFixed(1)}</td>
+                <td>{score.performance_score === null ? (score.direction === "target_range" ? "Plage cible à définir" : "Non calculé") : score.performance_score.toFixed(1)}</td>
                 <td>{formatValue(score.metric_code,score.comparison_median,subjects[score.subject_id]?.currency ?? null)}</td>
                 <td>{score.gap_from_median_pct === null ? "—" : score.gap_from_median_pct.toFixed(1) + " %"}</td>
               </tr>)}</tbody>
