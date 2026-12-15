@@ -164,6 +164,9 @@ export default function PilotProgramPage() {
 
   useEffect(() => { void load(); }, [load]);
 
+  const activeProgram = programs.find(p => p.id === selectedProgram) ?? programs[0];
+  const activeParticipants = activeProgram ? participants[activeProgram.id] ?? [] : [];
+
   useEffect(() => {
     const firstActive = activeParticipants.find(person => person.participation_status === "active" || person.participation_status === "completed");
     if (!activeParticipants.some(person => person.id === selectedParticipantId && (person.participation_status === "active" || person.participation_status === "completed"))) {
@@ -171,8 +174,6 @@ export default function PilotProgramPage() {
     }
   }, [activeProgram?.id, activeParticipants, selectedParticipantId]);
 
-  const activeProgram = programs.find(p => p.id === selectedProgram) ?? programs[0];
-  const activeParticipants = activeProgram ? participants[activeProgram.id] ?? [] : [];
   const activeConsents = activeProgram ? consents[activeProgram.id] ?? [] : [];
   const activeObservations = activeProgram ? observations[activeProgram.id] ?? [] : [];
   const acceptedPeople = activeParticipants.filter(p => p.participation_status === "active" || p.participation_status === "completed");
