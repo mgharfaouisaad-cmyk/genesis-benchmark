@@ -47,7 +47,7 @@ type Report = {
   published_at: string | null;
   created_at: string;
 };
-type SubjectName = Record<string, string>;
+type SubjectInfo = Record<string, { name: string; currency: string | null }>;
 
 const metricLabels: Record<string, string> = {
   customer_acquisition_cost: "Coût d’acquisition client",
@@ -79,7 +79,7 @@ function formatDate(value: string | null) {
 
 export default function ReportsPage() {
   const [reports, setReports] = useState<Report[]>([]);
-  const [subjects, setSubjects] = useState<SubjectName>({});
+  const [subjects, setSubjects] = useState<SubjectInfo>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -105,10 +105,10 @@ export default function ReportsPage() {
         if (subjectIds.length) {
           const { data: subjectRows, error: subjectError } = await supabase
             .from("benchmark_subjects")
-            .select("id,subject_name")
+            .select("id,subject_name,currency")
             .in("id", subjectIds);
           if (subjectError) throw subjectError;
-          if (active) setSubjects(Object.fromEntries((subjectRows ?? []).map((subject: { id: string; subject_name: string }) => [subject.id, subject.subject_name])));
+          if (active) setSubjects(Object.fromEntries((subjectRows ?? []).map((subject: { id: string; subject_name: string; currency: string | null }) => [subject.id, { name: subject.subject_name, currency: subject.currency }])));
         }
       } catch (e) {
         if (active) setError(e instanceof Error ? e.message : "Impossible de charger les rapports.");
@@ -169,12 +169,12 @@ export default function ReportsPage() {
             {scores.length === 0 ? <p>Aucun score individuel calculé.</p> : <div className="report-table-wrap"><table className="report-table">
               <thead><tr><th>Entreprise</th><th>Indicateur</th><th>Valeur</th><th>Percentile</th><th>Score / 100</th><th>Médiane du groupe</th><th>Écart</th></tr></thead>
               <tbody>{scores.map((score,index)=><tr key={score.subject_id + score.metric_code + score.period_start + index}>
-                <td>{subjects[score.subject_id] ?? "Entreprise"}</td>
+                <td>{subjects[score.subject_id]?.name ?? "Entreprise"}</td>
                 <td>{metricLabel(score.metric_code,score.metric_name)}<small>{score.period_start} → {score.period_end} · {score.peer_count} pairs</small></td>
-                <td>{formatValue(score.metric_code,score.observed_value,null)}</td>
+                <td>{formatValue(score.metric_code,score.observed_value,subjects[score.subject_id]?.currency ?? null)}</td>
                 <td>{score.percentile_rank === null ? "—" : score.percentile_rank.toFixed(1) + "e"}</td>
                 <td>{score.performance_score === null ? "Non défini" : score.performance_score.toFixed(1)}</td>
-                <td>{formatValue(score.metric_code,score.comparison_median,null)}</td>
+                <td>{formatValue(score.metric_code,score.comparison_median,subjects[score.subject_id]?.currency ?? null)}</td>
                 <td>{score.gap_from_median_pct === null ? "—" : score.gap_from_median_pct.toFixed(1) + " %"}</td>
               </tr>)}</tbody>
             </table></div>}
