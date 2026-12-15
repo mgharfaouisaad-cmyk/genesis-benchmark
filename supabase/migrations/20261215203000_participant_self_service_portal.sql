@@ -18,6 +18,8 @@ create table if not exists public.benchmark_participant_portal_tokens (
 create index if not exists benchmark_participant_portal_subject_idx
   on public.benchmark_participant_portal_tokens(owner_id, study_subject_id);
 alter table public.benchmark_participant_portal_tokens enable row level security;
+drop policy if exists benchmark_participant_portal_tokens_deny_direct_access on public.benchmark_participant_portal_tokens;
+create policy benchmark_participant_portal_tokens_deny_direct_access on public.benchmark_participant_portal_tokens for all using (false) with check (false);
 revoke all on table public.benchmark_participant_portal_tokens from public, anon, authenticated;
 
 create or replace function public.benchmark_issue_participant_portal_token(p_invitation_token text)
