@@ -75,7 +75,7 @@ export default function PilotProgramPage() {
       if (programResult.error) throw programResult.error;
       const industryRows = (industryResult.data ?? []) as Industry[];
       setIndustries(industryRows);
-      if (!industryId && industryRows.length) setIndustryId(industryRows[0].id);
+      if (industryRows.length) setIndustryId(current => current || industryRows[0].id);
 
       const hydrated: Program[] = [];
       const participantMap: Record<string, Participant[]> = {};
@@ -116,7 +116,7 @@ export default function PilotProgramPage() {
     } finally {
       setLoading(false);
     }
-  }, [industryId]);
+  }, []);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -238,7 +238,7 @@ export default function PilotProgramPage() {
       <textarea value={description} onChange={e=>setDescription(e.target.value)} rows={3}/>
       <div className="pilot-form-grid">
         <div><label className="field">Secteur</label><select value={industryId} onChange={e=>setIndustryId(e.target.value)} required><option value="">Choisir un secteur</option>{industries.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select></div>
-        <div><label className="field">Objectif d'entreprises</label><input type="number" min="2" max="100" value={targetCompanies} onChange={e=>setTargetCompanies(e.target.value)} required/></div>
+        <div><label className="field">Objectif d'entreprises</label><input type="number" min="10" max="100" value={targetCompanies} onChange={e=>setTargetCompanies(e.target.value)} required/></div>
         <div><label className="field">Début de la période</label><input type="date" value={periodStart} onChange={e=>setPeriodStart(e.target.value)}/></div>
         <div><label className="field">Fin de la période</label><input type="date" value={periodEnd} onChange={e=>setPeriodEnd(e.target.value)}/></div>
       </div>
