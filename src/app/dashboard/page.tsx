@@ -71,6 +71,10 @@ export default function Dashboard() {
       <div><div className="eyebrow">Cohorte fondatrice</div><h3>Programme pilote GENESIS</h3><p>Recrutez des entreprises, suivez les invitations et recueillez les consentements avant les premiers calculs comparatifs.</p></div>
       <a className="btn pilot-cta-link" href="/dashboard/pilot">Ouvrir le Pilot Program →</a>
     </section>
+    <section className="feature pilot-dashboard-cta" style={{marginTop:14}}>
+      <div><div className="eyebrow">Référentiel métier</div><h3>Catalogue des secteurs & activités</h3><p>Explorez les 21 secteurs, leurs sous-secteurs, activités spécialisées et indicateurs de performance associés.</p></div>
+      <a className="btn pilot-cta-link" href="/dashboard/catalogue">Explorer le catalogue →</a>
+    </section>
     <footer className="footer"><span>© 2026 GENESIS Benchmark</span><span>Session sécurisée Supabase</span></footer>
   </main>;
 }
