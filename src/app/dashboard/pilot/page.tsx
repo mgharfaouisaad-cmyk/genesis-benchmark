@@ -30,7 +30,32 @@ const industryLabels: Record<string, string> = {
   isic_r4_u: "Organisations et organismes extraterritoriaux"
 };
 const industryLabel = (industry: Industry) => industryLabels[industry.code] ?? industry.name;
-type Metric = { id: string; metric_code: string; name: string; category: string; unit: string; value_type: string; direction: string };
+type Metric = { id: string; metric_code: string; name: string; category: string; unit: string; value_type: string; direction: string; description: string };
+const metricLabels: Record<string, string> = {
+  customer_acquisition_cost: "Coût d’acquisition client", customer_retention_pct: "Taux de fidélisation client",
+  current_ratio: "Ratio de liquidité générale", gross_margin_pct: "Marge brute", net_margin_pct: "Marge nette",
+  operating_expense_ratio_pct: "Poids des charges d’exploitation", operating_margin_pct: "Marge opérationnelle",
+  revenue_growth_pct: "Croissance du chiffre d’affaires", employee_turnover_pct: "Taux de rotation du personnel",
+  revenue_per_employee: "Chiffre d’affaires par ETP"
+};
+const metricDescriptions: Record<string, string> = {
+  customer_acquisition_cost: "Dépenses commerciales et marketing divisées par le nombre de nouveaux clients acquis sur la période.",
+  customer_retention_pct: "Part des clients présents au début de la période qui sont toujours clients à la fin, hors nouveaux clients.",
+  current_ratio: "Actifs à court terme divisés par les dettes à court terme. Mesure la capacité à honorer les échéances proches.",
+  gross_margin_pct: "Marge brute divisée par le chiffre d’affaires. Elle mesure ce qu’il reste après les coûts directs de production ou d’achat.",
+  net_margin_pct: "Résultat net divisé par le chiffre d’affaires.",
+  operating_expense_ratio_pct: "Charges d’exploitation divisées par le chiffre d’affaires.",
+  operating_margin_pct: "Résultat opérationnel divisé par le chiffre d’affaires.",
+  revenue_growth_pct: "Variation du chiffre d’affaires par rapport à la période comparable précédente.",
+  employee_turnover_pct: "Départs de salariés divisés par l’effectif moyen de la période.",
+  revenue_per_employee: "Chiffre d’affaires divisé par le nombre moyen d’équivalents temps plein (ETP)."
+};
+const metricCategoryLabels: Record<string, string> = { customer: "Clients", financial: "Finance", people: "Ressources humaines", productivity: "Productivité" };
+const metricUnitLabels: Record<string, string> = { currency_per_customer: "devise / client", currency_per_fte: "devise / ETP", ratio: "ratio" };
+const metricLabel = (metric: Metric) => metricLabels[metric.metric_code] ?? metric.name;
+const metricDescription = (metric: Metric) => metricDescriptions[metric.metric_code] ?? metric.description;
+const metricCategoryLabel = (category: string) => metricCategoryLabels[category] ?? category;
+const metricUnitLabel = (unit: string) => metricUnitLabels[unit] ?? unit;
 type Program = {
   id: string; study_id: string; target_companies: number; consent_version: string;
   created_at: string; title: string; description: string | null; status: string;
@@ -128,7 +153,7 @@ export default function PilotProgramPage() {
       const [industryResult, programResult, metricResult] = await Promise.all([
         supabase.from("benchmark_industries").select("id,name,code").eq("active", true).order("name"),
         supabase.from("pilot_programs").select("id,study_id,target_companies,consent_version,created_at").order("created_at", { ascending: false }),
-        supabase.from("benchmark_metric_catalog").select("id,metric_code,name,category,unit,value_type,direction").eq("active", true).order("category").order("name")
+        supabase.from("benchmark_metric_catalog").select("id,metric_code,name,category,unit,value_type,direction,description").eq("active", true).order("category").order("name")
       ]);
       if (industryResult.error) throw industryResult.error;
       const industryRows = (industryResult.data ?? []) as Industry[];
@@ -218,6 +243,7 @@ export default function PilotProgramPage() {
   const pendingReview = activeObservations.filter(o => o.verification_status === "unverified").length;
   const progress = activeProgram ? Math.min(100, Math.round((accepted / activeProgram.target_companies) * 100)) : 0;
   const metricById = new Map(metrics.map(metric => [metric.id, metric]));
+  const selectedMetric = metrics.find(metric => metric.id === selectedMetricId);
   const participantById = new Map(activeParticipants.map(person => [person.id, person]));
 
   async function createProgram(event: FormEvent<HTMLFormElement>) {
@@ -495,15 +521,15 @@ export default function PilotProgramPage() {
           <p>Seules les entreprises ayant accepté l'invitation peuvent être renseignées. Toute valeur reste en attente jusqu'à sa vérification.</p>
           <div className="pilot-form-grid">
             <div><label className="field">Entreprise</label><select required value={selectedParticipantId} onChange={e=>setSelectedParticipantId(e.target.value)}><option value="">Choisir une entreprise acceptée</option>{acceptedPeople.map(p=><option key={p.id} value={p.id}>{p.subject_name}</option>)}</select></div>
-            <div><label className="field">Indicateur</label><select required value={selectedMetricId} onChange={e=>setSelectedMetricId(e.target.value)}><option value="">Choisir un indicateur</option>{metrics.map(m=><option key={m.id} value={m.id}>{m.name} · {m.unit}</option>)}</select></div>
+            <div><label className="field">Indicateur</label><select required value={selectedMetricId} onChange={e=>setSelectedMetricId(e.target.value)}><option value="">Choisir un indicateur</option>{metrics.map(m=><option key={m.id} value={m.id}>{metricCategoryLabel(m.category)} · {metricLabel(m)} · {metricUnitLabel(m.unit)}</option>)}</select></div>
             <div><label className="field">Valeur numérique</label><input required type="number" step="any" value={observationValue} onChange={e=>setObservationValue(e.target.value)} placeholder="Ex. 18.5"/></div>
-            <div><label className="field">Unité de l'indicateur</label><input readOnly value={metrics.find(m=>m.id===selectedMetricId)?.unit ?? "Sélectionnez un indicateur"}/></div>
+            <div><label className="field">Unité de l'indicateur</label><input readOnly value={selectedMetricId ? metricUnitLabel(metrics.find(m=>m.id===selectedMetricId)?.unit ?? "") : "Sélectionnez un indicateur"}/></div>
             <div><label className="field">Début de période</label><input required type="date" value={observationPeriodStart} onChange={e=>setObservationPeriodStart(e.target.value)}/></div>
             <div><label className="field">Fin de période</label><input required type="date" min={observationPeriodStart} value={observationPeriodEnd} onChange={e=>setObservationPeriodEnd(e.target.value)}/></div>
             <div><label className="field">Titre de la source</label><input required value={sourceTitle} onChange={e=>setSourceTitle(e.target.value)} maxLength={200} placeholder="États financiers 2026"/></div>
             <div><label className="field">URL de la source (accès contrôlé)</label><input required type="url" value={sourceUrl} onChange={e=>setSourceUrl(e.target.value)} placeholder="https://…"/></div>
           </div>
-          {selectedMetricId && <p className="pilot-hint">Sens de l'indicateur : {directionNames[metrics.find(m=>m.id===selectedMetricId)?.direction ?? ""] ?? "À documenter"}. Les valeurs monétaires sont saisies dans la devise du profil entreprise (MAD par défaut). N’utilisez pas de lien public vers un document financier confidentiel.</p>}
+          {selectedMetric && <p className="pilot-hint"><strong>{metricCategoryLabel(selectedMetric.category)} · {metricLabel(selectedMetric)}</strong><br/>{metricDescription(selectedMetric)}<br/>Sens : {directionNames[selectedMetric.direction] ?? "À documenter"}. Les montants sont exprimés dans la devise du profil entreprise (MAD par défaut). N’utilisez pas de lien public vers un document financier confidentiel.</p>}
           <button className="btn" disabled={busy || acceptedPeople.length===0 || metrics.length===0}>{busy ? "Enregistrement…" : "Enregistrer l'observation"}</button>
         </form>
 
@@ -513,10 +539,10 @@ export default function PilotProgramPage() {
             const person = participantById.get(o.study_subject_id);
             return <article className="pilot-observation" key={o.id}>
               <div className="pilot-observation-head">
-                <div><strong>{metric?.name ?? "Indicateur"}</strong><p>{person?.subject_name ?? "Entreprise"} · {o.period_start} → {o.period_end}</p></div>
+                <div><strong>{metric ? metricLabel(metric) : "Indicateur"}</strong><p>{person?.subject_name ?? "Entreprise"} · {o.period_start} → {o.period_end}</p></div>
                 <span className="status"><i/>{statusNames[o.verification_status] ?? o.verification_status}</span>
               </div>
-              <div className="pilot-observation-value">{o.numeric_value ?? "—"} <small>{metric?.unit ?? ""}</small></div>
+              <div className="pilot-observation-value">{o.numeric_value ?? "—"} <small>{metric ? metricUnitLabel(metric.unit) : ""}</small></div>
               <p className="pilot-observation-source">{o.source_title ?? "Source non précisée"} · <a href={o.source_url ?? "#"} target="_blank" rel="noreferrer">Consulter la source ↗</a></p>
               {o.verification_note && <p className="pilot-hint">Note : {o.verification_note}</p>}
               {o.verification_status === "unverified" && <div className="pilot-review">
