@@ -169,7 +169,7 @@ function ParticipantSubmission() {
         <div className="pilot-form-grid">
           <div>
             <label className="field" htmlFor="participant-value">Valeur déclarée</label>
-            <input id="participant-value" required type="number" step="any" value={numericValue} onChange={e=>setNumericValue(e.target.value)} placeholder="Ex. 24,5"/>
+            <input id="participant-value" required type="number" step="any" value={numericValue} onChange={e=>setNumericValue(e.target.value)} placeholder="Ex. 24.5"/>
           </div>
           <div>
             <label className="field" htmlFor="participant-currency">Devise de référence</label>
