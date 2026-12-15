@@ -1,10 +1,12 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 
 type Industry = { id: string; name: string; code: string };
+type Metric = { id: string; metric_code: string; name: string; category: string; unit: string; value_type: string; direction: string };
 type Program = {
   id: string; study_id: string; target_companies: number; consent_version: string;
   created_at: string; title: string; description: string | null; status: string;
@@ -20,19 +22,32 @@ type Consent = {
   id: string; invitee_email: string; participation_accepted: boolean;
   aggregate_consent: boolean; response_at: string; consent_version: string;
 };
+type Observation = {
+  id: string; study_subject_id: string; metric_id: string; numeric_value: number | null;
+  period_start: string; period_end: string; verification_status: string;
+  source_title: string | null; source_url: string | null; verification_note: string | null;
+  created_at: string;
+};
 
 const statusNames: Record<string, string> = {
   draft: "Brouillon", collecting: "Collecte ouverte", analyzing: "Analyse",
   published: "Publié", archived: "Archivé", invited: "Invitation envoyée",
-  active: "Participant confirmé", withdrawn: "Retiré", completed: "Terminé"
+  active: "Participant confirmé", withdrawn: "Retiré", completed: "Terminé",
+  unverified: "À vérifier", verified: "Vérifiée", rejected: "Rejetée"
+};
+const directionNames: Record<string, string> = {
+  higher_is_better: "Plus élevé = mieux", lower_is_better: "Plus faible = mieux",
+  target_range: "Zone cible", informational: "Informatif"
 };
 
 export default function PilotProgramPage() {
   const [userId, setUserId] = useState("");
   const [industries, setIndustries] = useState<Industry[]>([]);
+  const [metrics, setMetrics] = useState<Metric[]>([]);
   const [programs, setPrograms] = useState<Program[]>([]);
   const [participants, setParticipants] = useState<Record<string, Participant[]>>({});
   const [consents, setConsents] = useState<Record<string, Consent[]>>({});
+  const [observations, setObservations] = useState<Record<string, Observation[]>>({});
   const [selectedProgram, setSelectedProgram] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -55,6 +70,15 @@ export default function PilotProgramPage() {
   const [contactEmail, setContactEmail] = useState("");
   const [companySize, setCompanySize] = useState("small");
 
+  const [selectedParticipantId, setSelectedParticipantId] = useState("");
+  const [selectedMetricId, setSelectedMetricId] = useState("");
+  const [observationValue, setObservationValue] = useState("");
+  const [observationPeriodStart, setObservationPeriodStart] = useState("2026-01-01");
+  const [observationPeriodEnd, setObservationPeriodEnd] = useState("2026-12-31");
+  const [sourceTitle, setSourceTitle] = useState("");
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
+
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -67,19 +91,25 @@ export default function PilotProgramPage() {
       }
       setUserId(authData.user.id);
 
-      const [industryResult, programResult] = await Promise.all([
+      const [industryResult, programResult, metricResult] = await Promise.all([
         supabase.from("benchmark_industries").select("id,name,code").eq("active", true).order("name"),
-        supabase.from("pilot_programs").select("id,study_id,target_companies,consent_version,created_at").order("created_at", { ascending: false })
+        supabase.from("pilot_programs").select("id,study_id,target_companies,consent_version,created_at").order("created_at", { ascending: false }),
+        supabase.from("benchmark_metric_catalog").select("id,metric_code,name,category,unit,value_type,direction").eq("active", true).order("category").order("name")
       ]);
       if (industryResult.error) throw industryResult.error;
       if (programResult.error) throw programResult.error;
+      if (metricResult.error) throw metricResult.error;
       const industryRows = (industryResult.data ?? []) as Industry[];
+      const metricRows = (metricResult.data ?? []) as Metric[];
       setIndustries(industryRows);
+      setMetrics(metricRows);
       if (industryRows.length) setIndustryId(current => current || industryRows[0].id);
+      if (metricRows.length) setSelectedMetricId(current => current || metricRows[0].id);
 
       const hydrated: Program[] = [];
       const participantMap: Record<string, Participant[]> = {};
       const consentMap: Record<string, Consent[]> = {};
+      const observationMap: Record<string, Observation[]> = {};
       for (const row of programResult.data ?? []) {
         const [studyResult, subjectResult, consentResult] = await Promise.all([
           supabase.from("benchmark_studies").select("title,description,status,country_code,minimum_cohort_size").eq("id", row.study_id).single(),
@@ -91,7 +121,7 @@ export default function PilotProgramPage() {
         if (consentResult.error) throw consentResult.error;
         const study = studyResult.data;
         hydrated.push({ ...row, ...study });
-        participantMap[row.id] = (subjectResult.data ?? []).map((item: any) => {
+        const people = (subjectResult.data ?? []).map((item: any) => {
           const subject = Array.isArray(item.benchmark_subjects) ? item.benchmark_subjects[0] : item.benchmark_subjects;
           const invitation = Array.isArray(item.benchmark_invitations) ? item.benchmark_invitations[0] : item.benchmark_invitations;
           return {
@@ -103,14 +133,28 @@ export default function PilotProgramPage() {
             response_status: invitation?.response_status ?? null,
             expires_at: invitation?.expires_at ?? null,
             responded_at: invitation?.responded_at ?? null
-          };
+          } as Participant;
         });
+        participantMap[row.id] = people;
         consentMap[row.id] = (consentResult.data ?? []) as Consent[];
+        const subjectIds = people.map(person => person.id);
+        if (subjectIds.length) {
+          const observationResult = await supabase.from("benchmark_observations")
+            .select("id,study_subject_id,metric_id,numeric_value,period_start,period_end,verification_status,source_title,source_url,verification_note,created_at")
+            .in("study_subject_id", subjectIds).order("created_at", { ascending: false });
+          if (observationResult.error) throw observationResult.error;
+          observationMap[row.id] = (observationResult.data ?? []) as Observation[];
+        } else {
+          observationMap[row.id] = [];
+        }
       }
       setPrograms(hydrated);
       setParticipants(participantMap);
       setConsents(consentMap);
+      setObservations(observationMap);
       setSelectedProgram(current => hydrated.some(p => p.id === current) ? current : hydrated[0]?.id ?? "");
+      const firstActive = Object.values(participantMap).flat().find(p => p.participation_status === "active");
+      if (firstActive) setSelectedParticipantId(current => current || firstActive.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Impossible de charger le programme pilote.");
     } finally {
@@ -123,9 +167,14 @@ export default function PilotProgramPage() {
   const activeProgram = programs.find(p => p.id === selectedProgram) ?? programs[0];
   const activeParticipants = activeProgram ? participants[activeProgram.id] ?? [] : [];
   const activeConsents = activeProgram ? consents[activeProgram.id] ?? [] : [];
-  const accepted = activeParticipants.filter(p => p.participation_status === "active" || p.participation_status === "completed").length;
+  const activeObservations = activeProgram ? observations[activeProgram.id] ?? [] : [];
+  const acceptedPeople = activeParticipants.filter(p => p.participation_status === "active" || p.participation_status === "completed");
+  const accepted = acceptedPeople.length;
   const aggregateOptIns = activeConsents.filter(c => c.participation_accepted && c.aggregate_consent).length;
+  const pendingReview = activeObservations.filter(o => o.verification_status === "unverified").length;
   const progress = activeProgram ? Math.min(100, Math.round((accepted / activeProgram.target_companies) * 100)) : 0;
+  const metricById = new Map(metrics.map(metric => [metric.id, metric]));
+  const participantById = new Map(activeParticipants.map(person => [person.id, person]));
 
   async function createProgram(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -199,11 +248,61 @@ export default function PilotProgramPage() {
     } finally { setBusy(false); }
   }
 
+  async function addObservation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activeProgram) return;
+    if (!acceptedPeople.some(person => person.id === selectedParticipantId)) {
+      setError("Choisissez une entreprise ayant accepté l'invitation.");
+      return;
+    }
+    if (Number.isNaN(Number(observationValue)) || observationValue.trim() === "") {
+      setError("Saisissez une valeur numérique valide.");
+      return;
+    }
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const supabase = createClient();
+      const { error: insertError } = await supabase.from("benchmark_observations").insert({
+        owner_id: userId, study_subject_id: selectedParticipantId, metric_id: selectedMetricId,
+        period_start: observationPeriodStart, period_end: observationPeriodEnd,
+        numeric_value: Number(observationValue), dimension_key: "", dimensions: {},
+        source_title: sourceTitle.trim(), source_url: sourceUrl.trim(),
+        source_type: "company_attestation", verification_status: "unverified"
+      });
+      if (insertError) throw insertError;
+      setObservationValue(""); setSourceTitle(""); setSourceUrl("");
+      setNotice("Observation enregistrée en attente de vérification. Elle ne participe pas encore au calcul.");
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Enregistrement de l'observation impossible.");
+    } finally { setBusy(false); }
+  }
+
+  async function reviewObservation(observation: Observation, decision: "verified" | "rejected") {
+    const note = (reviewNotes[observation.id] ?? "").trim();
+    if (note.length < 12) {
+      setError("La note de vérification doit contenir au moins 12 caractères.");
+      return;
+    }
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const supabase = createClient();
+      const { error: reviewError } = await supabase.rpc("benchmark_review_observation", {
+        p_observation_id: observation.id, p_decision: decision, p_review_note: note
+      });
+      if (reviewError) throw reviewError;
+      setNotice(decision === "verified" ? "Observation vérifiée." : "Observation rejetée.");
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "La vérification a échoué.");
+    } finally { setBusy(false); }
+  }
+
   async function copyInvite() {
     if (!inviteLink) return;
     try {
       await navigator.clipboard.writeText(inviteLink);
-      setNotice("Lien d'invitation copié. Envoyez-le au contact de l'entreprise.");
+      setNotice("Lien d'invitation copié. Envoyez-le uniquement au contact de l'entreprise.");
     } catch {
       setNotice("Copiez manuellement le lien affiché ci-dessous.");
     }
@@ -218,11 +317,11 @@ export default function PilotProgramPage() {
 
     <div className="eyebrow">Pilot Program / Cohorte fondatrice</div>
     <h1 style={{fontFamily:"Manrope",fontSize:"clamp(32px,5vw,48px)",letterSpacing:"-.04em",marginBottom:8}}>Tester GENESIS dans le réel.</h1>
-    <p className="lead">Recrutez des entreprises volontaires, recueillez leur consentement et suivez les réponses avant de produire un benchmark confidentiel.</p>
+    <p className="lead">Recrutez des entreprises volontaires, recueillez leur consentement, collectez leurs indicateurs et vérifiez les sources avant tout calcul.</p>
 
     {error && <p className="message" role="alert">{error}</p>}
     {notice && <p className="message" role="status">{notice}</p>}
-    {inviteLink && <section className="feature pilot-invite"><h3>Lien d'invitation à transmettre</h3><p>{inviteLink}</p><button className="btn" type="button" onClick={copyInvite}>Copier le lien</button></section>}
+    {inviteLink && <section className="feature pilot-invite"><h3>Lien d'invitation à transmettre</h3><p>{inviteLink}</p><button className="btn" type="button" onClick={copyInvite}>Copier le lien</button><p className="pilot-hint">Lien secret à usage unique : transmettez-le uniquement au contact désigné.</p></section>}
 
     <div className="sectionhead">
       <div><h2>Vue pilote</h2><p>Vos programmes et leurs participants</p></div>
@@ -231,7 +330,7 @@ export default function PilotProgramPage() {
 
     {showProgramForm && <form className="authcard pilot-wide-form" onSubmit={createProgram}>
       <h2>Créer un programme pilote</h2>
-      <p>Un programme ouvre une étude sectorielle privée et fixe le seuil de confidentialité à 10 entreprises minimum.</p>
+      <p>Une étude sectorielle privée avec un seuil de publication fixé à 10 entreprises minimum.</p>
       <label className="field">Nom du programme</label>
       <input required value={title} onChange={e=>setTitle(e.target.value)} maxLength={120}/>
       <label className="field">Description</label>
@@ -253,18 +352,18 @@ export default function PilotProgramPage() {
           <article className="tile"><div className="num">{activeParticipants.length}</div><h3>Entreprises invitées</h3><p>Objectif : {activeProgram.target_companies}</p></article>
           <article className="tile"><div className="num">{accepted}</div><h3>Participations acceptées</h3><p>{progress}% de l'objectif de recrutement</p></article>
           <article className="tile"><div className="num">{aggregateOptIns}</div><h3>Consentements d'agrégation</h3><p>Accord explicite enregistré</p></article>
+          <article className="tile"><div className="num">{activeObservations.length}</div><h3>Observations saisies</h3><p>{pendingReview} en attente de vérification</p></article>
         </section>
         <section className="feature pilot-progress">
           <div className="pilot-progress-head"><div><h3>{activeProgram.title}</h3><p>{statusNames[activeProgram.status] ?? activeProgram.status} · Maroc · Cohorte minimale : {activeProgram.minimum_cohort_size}</p></div><span>{accepted}/{activeProgram.target_companies}</span></div>
           <div className="pilot-progress-track"><span style={{width:`${progress}%`}}/></div>
-          <p>Les résultats comparatifs ne seront pas publiables avant d'atteindre le seuil de cohorte et de vérifier la qualité des observations.</p>
+          <p>Les résultats comparatifs restent non publiables tant que la cohorte n'atteint pas le seuil requis et que les observations ne sont pas vérifiées.</p>
         </section>
 
         <div className="sectionhead">
           <div><h2>Entreprises participantes</h2><p>Contacts, invitations et réponses</p></div>
           <button className="btn pilot-small-btn" type="button" onClick={()=>setShowCompanyForm(v=>!v)}>＋ Ajouter une entreprise</button>
         </div>
-
         {showCompanyForm && <form className="authcard pilot-wide-form" onSubmit={addCompany}>
           <h2>Inviter une entreprise</h2>
           <p>Ajoutez les coordonnées professionnelles du contact. Le lien de réponse sera généré après enregistrement.</p>
@@ -286,12 +385,51 @@ export default function PilotProgramPage() {
             <div className="pilot-person-status"><span className="status"><i/>{statusNames[person.participation_status] ?? person.participation_status}</span><small>{person.response_status === "accepted" ? (person.consent_to_aggregate ? "Agrégation autorisée" : "Participation seule") : person.response_status === "declined" ? "Invitation refusée" : person.expires_at ? `Expire le ${new Date(person.expires_at).toLocaleDateString("fr-FR")}` : "En attente"}</small></div>
           </article>)}
         </section>
+
         <div className="sectionhead"><div><h2>Registre de consentement</h2><p>Journal des réponses, version du texte et autorisation d'agrégation</p></div></div>
         <section className="pilot-list">
           {activeConsents.length === 0 ? <div className="feature"><p>Aucune réponse enregistrée pour le moment.</p></div> : activeConsents.map(c=><article className="pilot-person" key={c.id}>
             <div><strong>{c.invitee_email}</strong><p>{new Date(c.response_at).toLocaleString("fr-FR")}</p><small>Version : {c.consent_version}</small></div>
             <div className="pilot-person-status"><span className="status"><i/>{c.participation_accepted?"Participation acceptée":"Participation refusée"}</span><small>{c.aggregate_consent?"Agrégation autorisée":"Agrégation non autorisée"}</small></div>
           </article>)}
+        </section>
+
+        <div className="sectionhead"><div><h2>Collecte des indicateurs</h2><p>Saisie des valeurs communiquées par les entreprises, avec source documentaire</p></div></div>
+        <form className="authcard pilot-wide-form" onSubmit={addObservation}>
+          <h2>Ajouter une observation</h2>
+          <p>Seules les entreprises ayant accepté l'invitation peuvent être renseignées. Toute valeur reste en attente jusqu'à sa vérification.</p>
+          <div className="pilot-form-grid">
+            <div><label className="field">Entreprise</label><select required value={selectedParticipantId} onChange={e=>setSelectedParticipantId(e.target.value)}><option value="">Choisir une entreprise acceptée</option>{acceptedPeople.map(p=><option key={p.id} value={p.id}>{p.subject_name}</option>)}</select></div>
+            <div><label className="field">Indicateur</label><select required value={selectedMetricId} onChange={e=>setSelectedMetricId(e.target.value)}><option value="">Choisir un indicateur</option>{metrics.map(m=><option key={m.id} value={m.id}>{m.name} · {m.unit}</option>)}</select></div>
+            <div><label className="field">Valeur numérique</label><input required type="number" step="any" value={observationValue} onChange={e=>setObservationValue(e.target.value)} placeholder="Ex. 18.5"/></div>
+            <div><label className="field">Unité de l'indicateur</label><input readOnly value={metrics.find(m=>m.id===selectedMetricId)?.unit ?? "Sélectionnez un indicateur"}/></div>
+            <div><label className="field">Début de période</label><input required type="date" value={observationPeriodStart} onChange={e=>setObservationPeriodStart(e.target.value)}/></div>
+            <div><label className="field">Fin de période</label><input required type="date" value={observationPeriodEnd} onChange={e=>setObservationPeriodEnd(e.target.value)}/></div>
+            <div><label className="field">Titre de la source</label><input required value={sourceTitle} onChange={e=>setSourceTitle(e.target.value)} maxLength={200} placeholder="États financiers 2026"/></div>
+            <div><label className="field">URL de la source</label><input required type="url" value={sourceUrl} onChange={e=>setSourceUrl(e.target.value)} placeholder="https://…"/></div>
+          </div>
+          {selectedMetricId && <p className="pilot-hint">Sens de l'indicateur : {directionNames[metrics.find(m=>m.id===selectedMetricId)?.direction ?? ""] ?? "À documenter"}. Les valeurs monétaires sont saisies dans la devise du profil entreprise (MAD par défaut).</p>}
+          <button className="btn" disabled={busy || acceptedPeople.length===0 || metrics.length===0}>{busy ? "Enregistrement…" : "Enregistrer l'observation"}</button>
+        </form>
+
+        <section className="pilot-list">
+          {activeObservations.length === 0 ? <div className="feature"><p>Aucune observation saisie. Les premières valeurs apparaîtront ici après leur enregistrement.</p></div> : activeObservations.map(o=>{
+            const metric = metricById.get(o.metric_id);
+            const person = participantById.get(o.study_subject_id);
+            return <article className="pilot-observation" key={o.id}>
+              <div className="pilot-observation-head">
+                <div><strong>{metric?.name ?? "Indicateur"}</strong><p>{person?.subject_name ?? "Entreprise"} · {o.period_start} → {o.period_end}</p></div>
+                <span className="status"><i/>{statusNames[o.verification_status] ?? o.verification_status}</span>
+              </div>
+              <div className="pilot-observation-value">{o.numeric_value ?? "—"} <small>{metric?.unit ?? ""}</small></div>
+              <p className="pilot-observation-source">{o.source_title ?? "Source non précisée"} · <a href={o.source_url ?? "#"} target="_blank" rel="noreferrer">Consulter la source ↗</a></p>
+              {o.verification_note && <p className="pilot-hint">Note : {o.verification_note}</p>}
+              {o.verification_status === "unverified" && <div className="pilot-review">
+                <input value={reviewNotes[o.id] ?? ""} onChange={e=>setReviewNotes(current=>({...current,[o.id]:e.target.value}))} placeholder="Note de vérification (12 caractères minimum)"/>
+                <div><button type="button" className="pilot-review-approve" disabled={busy} onClick={()=>void reviewObservation(o,"verified")}>Vérifier</button><button type="button" className="pilot-review-reject" disabled={busy} onClick={()=>void reviewObservation(o,"rejected")}>Rejeter</button></div>
+              </div>}
+            </article>;
+          })}
         </section>
       </>}
     </>}
