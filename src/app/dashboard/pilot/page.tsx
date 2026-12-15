@@ -284,30 +284,21 @@ export default function PilotProgramPage() {
     setBusy(true); setError(""); setNotice(""); setInviteLink("");
     try {
       const supabase = createClient();
-      const { data: subject, error: subjectError } = await supabase.from("benchmark_subjects").insert({
-        owner_id: userId, subject_name: companyName.trim(), legal_name: legalName.trim() || null,
-        subject_type: "company", country_code: "MA", industry_id: activeProgram.industry_id,
-        size_band: companySize, currency: "MAD",
-        metadata: { pilot_program: true, contact_name: contactName.trim(), contact_email: contactEmail.trim().toLowerCase() }
-      }).select("id").single();
-      if (subjectError) throw subjectError;
-
-      const { data: studySubject, error: linkError } = await supabase.from("benchmark_study_subjects").insert({
-        owner_id: userId, study_id: activeProgram.study_id, subject_id: subject.id,
-        participant_role: "peer", participation_status: "invited", consent_to_aggregate: false
-      }).select("id").single();
-      if (linkError) {
-        await supabase.from("benchmark_subjects").delete().eq("id", subject.id);
-        throw linkError;
-      }
-
-      const { data: invitation, error: invitationError } = await supabase.rpc("benchmark_create_invitation", {
-        p_study_subject_id: studySubject.id,
-        p_invitee_email: contactEmail.trim().toLowerCase(),
-        p_expiry_days: 14
+      const { data, error: participantError } = await supabase.rpc("benchmark_add_pilot_participant", {
+        p_program_id: activeProgram.id,
+        p_subject_name: companyName.trim(),
+        p_legal_name: legalName.trim() || null,
+        p_contact_name: contactName.trim(),
+        p_contact_email: contactEmail.trim().toLowerCase(),
+        p_size_band: companySize
       });
-      if (invitationError) throw invitationError;
-      const token = (invitation as { token?: string })?.token;
+      if (participantError) throw participantError;
+      const result = data as {
+        subject_id: string;
+        study_subject_id: string;
+        invitation: { token?: string; expires_at?: string; email?: string };
+      };
+      const token = result?.invitation?.token;
       if (!token) throw new Error("Invitation créée sans jeton de réponse. Contactez l'administrateur.");
       const url = `${window.location.origin}/pilot/respond?token=${encodeURIComponent(token)}`;
       setInviteLink(url);
