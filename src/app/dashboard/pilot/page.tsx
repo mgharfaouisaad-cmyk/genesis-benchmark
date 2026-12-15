@@ -90,6 +90,15 @@ const statusNames: Record<string, string> = {
   active: "Participant confirmé", withdrawn: "Retiré", completed: "Terminé",
   unverified: "À vérifier", verified: "Vérifiée", rejected: "Rejetée"
 };
+const eligibilityReasonNames: Record<string,string> = {
+  participation_not_accepted: "Participation non confirmée",
+  aggregation_consent_missing: "Consentement à l’agrégation manquant",
+  industry_mismatch: "Activité différente de celle de l’étude",
+  country_mismatch: "Pays différent de celui de l’étude",
+  company_size_missing: "Taille de l’entreprise manquante",
+  company_profile_missing: "Profil entreprise non renseigné",
+  profile_dimensions_incomplete: "Profil de comparabilité incomplet"
+};
 const blockerNames: Record<string, string> = {
   aggregation_opt_in_required: "L’étude doit autoriser les résultats agrégés.",
   minimum_consented_cohort_not_reached: "Le nombre d’entreprises ayant accepté l’agrégation est inférieur au seuil.",
@@ -363,7 +372,7 @@ export default function PilotProgramPage() {
       if (!token) throw new Error("Invitation créée sans jeton de réponse. Contactez l'administrateur.");
       const url = `${window.location.origin}/pilot/respond?token=${encodeURIComponent(token)}`;
       setInviteLink(url);
-      setCompanyName(""); setLegalName(""); setContactName(""); setContactEmail("");
+      setCompanyName(""); setLegalName(""); setContactName(""); setContactEmail(""); setSelectedCompanySubjectId("");
       setShowCompanyForm(false);
       setNotice("Entreprise ajoutée. Le lien d'invitation est prêt à être partagé.");
       await load();
@@ -560,7 +569,7 @@ export default function PilotProgramPage() {
             </div>
             {readiness.blockers.length ? <ul>{readiness.blockers.map(blocker=><li key={blocker}>{blockerNames[blocker] ?? blocker}</li>)}</ul> : <p>La préparation est satisfaisante pour le calcul et la publication des résultats agrégés.</p>}
             <div className="sectionhead"><div><h3>Compatibilité des entreprises</h3><p>Contrôle du secteur, du pays, du profil économique et du consentement</p></div></div>
-            {comparisonEligibility.length ? <div className="pilot-list">{comparisonEligibility.map(item=><article className="pilot-person" key={item.study_subject_id}><div><strong>{item.subject_name}</strong><p>Profil : {item.profile_completion_pct}% · {item.participation_status}</p><small>{item.eligibility_reasons.length ? item.eligibility_reasons.join(" · ") : "Dimensions compatibles et consentement confirmé"}</small></div><span className="status"><i/>{item.compatible_for_comparison ? "Comparable" : "À compléter"}</span></article>)}</div> : <p className="pilot-hint">Aucune entreprise inscrite dans cette étude pour le moment.</p>}
+            {comparisonEligibility.length ? <div className="pilot-list">{comparisonEligibility.map(item=><article className="pilot-person" key={item.study_subject_id}><div><strong>{item.subject_name}</strong><p>Profil : {item.profile_completion_pct}% · {item.participation_status}</p><small>{item.eligibility_reasons.length ? item.eligibility_reasons.map(reason=>eligibilityReasonNames[reason] ?? reason).join(" · ") : "Dimensions compatibles et consentement confirmé"}</small></div><span className="status"><i/>{item.compatible_for_comparison ? "Comparable" : "À compléter"}</span></article>)}</div> : <p className="pilot-hint">Aucune entreprise inscrite dans cette étude pour le moment.</p>}
           </div>}
           {engineResult?.report_id && <p className="pilot-hint">Rapport créé : {engineResult.report_id} · {engineResult.scoring?.scores_created ?? 0} scores · {engineResult.aggregation?.slices_written ?? 0} agrégats publiés.</p>}
         </section>
