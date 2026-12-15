@@ -279,7 +279,13 @@ export default function PilotProgramPage() {
   }
   const mappedMetricIds = new Set(industryMetricMaps.filter(m => industryScopeIds.has(m.industry_id)).map(m => m.metric_id));
   const availableMetrics = metrics.filter(m => m.metadata?.scope !== "sector_specific" || mappedMetricIds.has(m.id));
-  const selectedMetric = metrics.find(metric => metric.id === selectedMetricId);
+  const availableMetricSignature = availableMetrics.map(m => m.id).join("|");
+  useEffect(() => {
+    if (!availableMetrics.some(m => m.id === selectedMetricId)) {
+      setSelectedMetricId(availableMetrics[0]?.id ?? "");
+    }
+  }, [availableMetricSignature, selectedMetricId]);
+  const selectedMetric = availableMetrics.find(metric => metric.id === selectedMetricId);
   const participantById = new Map(activeParticipants.map(person => [person.id, person]));
 
   async function createProgram(event: FormEvent<HTMLFormElement>) {
