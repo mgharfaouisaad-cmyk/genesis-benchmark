@@ -271,7 +271,15 @@ export default function PilotProgramPage() {
   const availableActivities = industries.filter(i => i.parent_id === subsectorId && i.node_type === "activity");
   const activeProgram = programs.find(p => p.id === selectedProgram) ?? programs[0];
   const activeParticipants = activeProgram ? participants[activeProgram.id] ?? [] : [];
-  const matchingCompanyProfiles = companyProfiles.filter(company => company.industry_id === activeProgram?.industry_id && company.country_code === activeProgram?.country_code);
+  const matchingCompanyProfiles = companyProfiles.filter(company => {
+    if (company.country_code !== activeProgram?.country_code) return false;
+    let node = industries.find(item => item.id === company.industry_id) ?? null;
+    while (node) {
+      if (node.id === activeProgram?.industry_id) return true;
+      node = industries.find(item => item.id === node?.parent_id) ?? null;
+    }
+    return false;
+  });
 
   useEffect(() => {
     setReadiness(null);
