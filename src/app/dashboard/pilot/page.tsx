@@ -10,7 +10,7 @@ type Metric = { id: string; metric_code: string; name: string; category: string;
 type Program = {
   id: string; study_id: string; target_companies: number; consent_version: string;
   created_at: string; title: string; description: string | null; status: string;
-  country_code: string | null; minimum_cohort_size: number;
+  country_code: string | null; minimum_cohort_size: number; industry_id: string | null;
 };
 type Participant = {
   id: string; participation_status: string; consent_to_aggregate: boolean;
@@ -112,7 +112,7 @@ export default function PilotProgramPage() {
       const observationMap: Record<string, Observation[]> = {};
       for (const row of programResult.data ?? []) {
         const [studyResult, subjectResult, consentResult] = await Promise.all([
-          supabase.from("benchmark_studies").select("title,description,status,country_code,minimum_cohort_size").eq("id", row.study_id).single(),
+          supabase.from("benchmark_studies").select("title,description,status,country_code,minimum_cohort_size,industry_id").eq("id", row.study_id).single(),
           supabase.from("benchmark_study_subjects").select("id,participation_status,consent_to_aggregate,created_at,benchmark_subjects(subject_name,legal_name),benchmark_invitations(invitee_email,response_status,expires_at,responded_at)").eq("study_id", row.study_id).order("created_at", { ascending: false }),
           supabase.from("pilot_consent_records").select("id,invitee_email,participation_accepted,aggregate_consent,response_at,consent_version").eq("program_id", row.id).order("response_at", { ascending: false })
         ]);
@@ -213,7 +213,7 @@ export default function PilotProgramPage() {
       const supabase = createClient();
       const { data: subject, error: subjectError } = await supabase.from("benchmark_subjects").insert({
         owner_id: userId, subject_name: companyName.trim(), legal_name: legalName.trim() || null,
-        subject_type: "company", country_code: "MA", industry_id: industryId || null,
+        subject_type: "company", country_code: "MA", industry_id: activeProgram.industry_id,
         size_band: companySize, currency: "MAD",
         metadata: { pilot_program: true, contact_name: contactName.trim(), contact_email: contactEmail.trim().toLowerCase() }
       }).select("id").single();
@@ -406,9 +406,9 @@ export default function PilotProgramPage() {
             <div><label className="field">Début de période</label><input required type="date" value={observationPeriodStart} onChange={e=>setObservationPeriodStart(e.target.value)}/></div>
             <div><label className="field">Fin de période</label><input required type="date" value={observationPeriodEnd} onChange={e=>setObservationPeriodEnd(e.target.value)}/></div>
             <div><label className="field">Titre de la source</label><input required value={sourceTitle} onChange={e=>setSourceTitle(e.target.value)} maxLength={200} placeholder="États financiers 2026"/></div>
-            <div><label className="field">URL de la source</label><input required type="url" value={sourceUrl} onChange={e=>setSourceUrl(e.target.value)} placeholder="https://…"/></div>
+            <div><label className="field">URL de la source (accès contrôlé)</label><input required type="url" value={sourceUrl} onChange={e=>setSourceUrl(e.target.value)} placeholder="https://…"/></div>
           </div>
-          {selectedMetricId && <p className="pilot-hint">Sens de l'indicateur : {directionNames[metrics.find(m=>m.id===selectedMetricId)?.direction ?? ""] ?? "À documenter"}. Les valeurs monétaires sont saisies dans la devise du profil entreprise (MAD par défaut).</p>}
+          {selectedMetricId && <p className="pilot-hint">Sens de l'indicateur : {directionNames[metrics.find(m=>m.id===selectedMetricId)?.direction ?? ""] ?? "À documenter"}. Les valeurs monétaires sont saisies dans la devise du profil entreprise (MAD par défaut). N’utilisez pas de lien public vers un document financier confidentiel.</p>}
           <button className="btn" disabled={busy || acceptedPeople.length===0 || metrics.length===0}>{busy ? "Enregistrement…" : "Enregistrer l'observation"}</button>
         </form>
 
