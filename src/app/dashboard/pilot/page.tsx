@@ -56,9 +56,6 @@ const metricLabel = (metric: Metric) => metricLabels[metric.metric_code] ?? metr
 const metricDescription = (metric: Metric) => metricDescriptions[metric.metric_code] ?? metric.description ?? "Définition non renseignée.";
 const metricCategoryLabel = (category: string) => metricCategoryLabels[category] ?? category;
 const metricUnitLabel = (unit: string) => metricUnitLabels[unit] ?? unit;
-const metricScoringNote = (metric: Metric) => metric.direction === "target_range" && (metric.target_min === null || metric.target_max === null)
-  ? "Plage cible non définie : le percentile et la médiane restent consultables, mais aucun score de performance sur 100 ne sera calculé tant qu’une cible sectorielle n’aura pas été validée."
-  : `Sens de lecture : ${directionNames[metric.direction] ?? "À documenter"}.`;
 type Program = {
   id: string; study_id: string; target_companies: number; consent_version: string;
   created_at: string; title: string; description: string | null; status: string;
@@ -99,6 +96,9 @@ const directionNames: Record<string, string> = {
   higher_is_better: "Plus élevé = mieux", lower_is_better: "Plus faible = mieux",
   target_range: "Zone cible", informational: "Informatif"
 };
+const metricScoringNote = (metric: Metric) => metric.direction === "target_range" && (metric.target_min === null || metric.target_max === null)
+  ? "Plage cible non définie : le percentile et la médiane restent consultables, mais aucun score de performance sur 100 ne sera calculé tant qu’une cible sectorielle n’aura pas été validée."
+  : `Sens de lecture : ${directionNames[metric.direction] ?? "À documenter"}.`;
 
 export default function PilotProgramPage() {
   const [userId, setUserId] = useState("");
