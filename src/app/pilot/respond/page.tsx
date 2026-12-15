@@ -11,6 +11,7 @@ function InvitationResponse() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [finished, setFinished] = useState(false);
+  const [portalLink, setPortalLink] = useState("");
 
   async function respond(accept: boolean, event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
@@ -28,12 +29,38 @@ function InvitationResponse() {
       });
       if (error) throw error;
       const result = data as { status?: string };
-      setMessage(result.status === "accepted"
-        ? "Votre participation est confirmée. Votre choix concernant l'agrégation a été enregistré."
-        : "Votre refus a été enregistré. Merci d'avoir répondu à l'invitation.");
+      if (result.status === "accepted") {
+        const { data: portalData, error: portalError } = await supabase.rpc("benchmark_issue_participant_portal_token", {
+          p_invitation_token: token
+        });
+        const accessToken = (portalData as { access_token?: string } | null)?.access_token;
+        if (portalError || !accessToken) {
+          setMessage("Votre participation est confirmée et votre consentement est enregistré. L'accès de collecte n'a pas pu être créé automatiquement ; contactez le responsable du programme.");
+        } else {
+          setPortalLink(`${window.location.origin}/pilot/submit?access=${encodeURIComponent(accessToken)}`);
+          setMessage("Votre participation est confirmée. Votre choix concernant l'agrégation a été enregistré.");
+        }
+      } else {
+        setMessage("Votre refus a été enregistré. Merci d'avoir répondu à l'invitation.");
+      }
       setFinished(true);
+      window.history.replaceState(null, "", "/pilot/respond");
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "La réponse n'a pas pu être enregistrée. Le lien est peut-être expiré ou déjà utilisé.");
+      // If the invitation was already accepted, let the invitee recover their
+      // participant portal from the original invitation link.
+      const supabase = createClient();
+      const { data: portalData, error: portalError } = await supabase.rpc("benchmark_issue_participant_portal_token", {
+        p_invitation_token: token
+      });
+      const accessToken = (portalData as { access_token?: string } | null)?.access_token;
+      if (!portalError && accessToken) {
+        setPortalLink(`${window.location.origin}/pilot/submit?access=${encodeURIComponent(accessToken)}`);
+        setMessage("Votre invitation avait déjà été acceptée. Voici un nouvel accès sécurisé à votre espace de collecte.");
+        setFinished(true);
+        window.history.replaceState(null, "", "/pilot/respond");
+      } else {
+        setMessage(e instanceof Error ? e.message : "La réponse n'a pas pu être enregistrée. Le lien est peut-être expiré ou déjà utilisé.");
+      }
     } finally { setBusy(false); }
   }
 
@@ -57,7 +84,7 @@ function InvitationResponse() {
         <button className="pilot-decline" type="button" disabled={busy || !token} onClick={()=>void respond(false)}>Je décline l'invitation</button>
       </form>}
       {message && <p className="message" role="status">{message}</p>}
-      {finished && <p className="pilot-hint">Vous pouvez fermer cette page. Votre réponse a été transmise au responsable du programme.</p>}
+      {finished && (portalLink ? <section className="pilot-portal-next"><h3>Étape suivante : transmettre vos indicateurs</h3><p>Votre espace sécurisé de collecte est prêt. Le lien est valable 30 jours et ne donne accès qu'aux données de votre entreprise.</p><a className="btn" href={portalLink}>Accéder à mon espace de collecte →</a></section> : <p className="pilot-hint">Vous pouvez fermer cette page. Votre réponse a été transmise au responsable du programme.</p>)}
       {!token && <p className="message" role="alert">Aucun jeton d'invitation n'a été fourni dans le lien.</p>}
     </section>
     <footer className="footer"><span>© 2026 GENESIS Benchmark</span><span>Mesure · Confidentialité · Progrès</span></footer>
