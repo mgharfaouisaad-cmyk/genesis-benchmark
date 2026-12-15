@@ -164,6 +164,13 @@ export default function PilotProgramPage() {
 
   useEffect(() => { void load(); }, [load]);
 
+  useEffect(() => {
+    const firstActive = activeParticipants.find(person => person.participation_status === "active" || person.participation_status === "completed");
+    if (!activeParticipants.some(person => person.id === selectedParticipantId && (person.participation_status === "active" || person.participation_status === "completed"))) {
+      setSelectedParticipantId(firstActive?.id ?? "");
+    }
+  }, [activeProgram?.id, activeParticipants, selectedParticipantId]);
+
   const activeProgram = programs.find(p => p.id === selectedProgram) ?? programs[0];
   const activeParticipants = activeProgram ? participants[activeProgram.id] ?? [] : [];
   const activeConsents = activeProgram ? consents[activeProgram.id] ?? [] : [];
@@ -404,7 +411,7 @@ export default function PilotProgramPage() {
             <div><label className="field">Valeur numérique</label><input required type="number" step="any" value={observationValue} onChange={e=>setObservationValue(e.target.value)} placeholder="Ex. 18.5"/></div>
             <div><label className="field">Unité de l'indicateur</label><input readOnly value={metrics.find(m=>m.id===selectedMetricId)?.unit ?? "Sélectionnez un indicateur"}/></div>
             <div><label className="field">Début de période</label><input required type="date" value={observationPeriodStart} onChange={e=>setObservationPeriodStart(e.target.value)}/></div>
-            <div><label className="field">Fin de période</label><input required type="date" value={observationPeriodEnd} onChange={e=>setObservationPeriodEnd(e.target.value)}/></div>
+            <div><label className="field">Fin de période</label><input required type="date" min={observationPeriodStart} value={observationPeriodEnd} onChange={e=>setObservationPeriodEnd(e.target.value)}/></div>
             <div><label className="field">Titre de la source</label><input required value={sourceTitle} onChange={e=>setSourceTitle(e.target.value)} maxLength={200} placeholder="États financiers 2026"/></div>
             <div><label className="field">URL de la source (accès contrôlé)</label><input required type="url" value={sourceUrl} onChange={e=>setSourceUrl(e.target.value)} placeholder="https://…"/></div>
           </div>
