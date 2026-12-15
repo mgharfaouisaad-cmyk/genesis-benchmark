@@ -63,6 +63,8 @@ type Program = {
   country_code: string | null; minimum_cohort_size: number; industry_id: string | null;
   period_start: string | null; period_end: string | null;
 };
+type CompanyProfileOption = { id: string; subject_name: string; legal_name: string | null; industry_id: string | null; country_code: string | null; size_band: string | null; currency: string; city: string | null; region: string | null; employee_count: number | null; revenue_band: string | null };
+type ComparisonEligibility = { study_subject_id: string; subject_id: string; subject_name: string; participation_status: string; consent_to_aggregate: boolean; profile_completion_pct: number; compatible_for_comparison: boolean; eligibility_reasons: string[]; comparison_dimensions: Record<string, unknown> };
 type Participant = {
   id: string; participation_status: string; consent_to_aggregate: boolean;
   created_at: string; subject_name: string; legal_name: string | null;
@@ -109,6 +111,9 @@ export default function PilotProgramPage() {
   const [metrics, setMetrics] = useState<Metric[]>([]);
   const [industryMetricMaps, setIndustryMetricMaps] = useState<IndustryMetricMap[]>([]);
   const [programs, setPrograms] = useState<Program[]>([]);
+  const [companyProfiles, setCompanyProfiles] = useState<CompanyProfileOption[]>([]);
+  const [selectedCompanySubjectId, setSelectedCompanySubjectId] = useState("");
+  const [comparisonEligibility, setComparisonEligibility] = useState<ComparisonEligibility[]>([]);
   const [participants, setParticipants] = useState<Record<string, Participant[]>>({});
   const [consents, setConsents] = useState<Record<string, Consent[]>>({});
   const [observations, setObservations] = useState<Record<string, Observation[]>>({});
@@ -159,11 +164,12 @@ export default function PilotProgramPage() {
       }
       setUserId(authData.user.id);
 
-      const [industryResult, programResult, metricResult, industryMetricResult] = await Promise.all([
+      const [industryResult, programResult, metricResult, industryMetricResult, companyResult] = await Promise.all([
         supabase.from("benchmark_industries").select("id,name,code,parent_id,node_type,localized_names").eq("active", true).order("name"),
         supabase.from("pilot_programs").select("id,study_id,target_companies,consent_version,created_at").order("created_at", { ascending: false }),
         supabase.from("benchmark_metric_catalog").select("id,metric_code,name,category,unit,value_type,direction,target_min,target_max,description,metadata").eq("active", true).order("category").order("name"),
-        supabase.from("benchmark_industry_metric_map").select("industry_id,metric_id,relevance,required_for_profile,methodology_note").eq("active", true)
+        supabase.from("benchmark_industry_metric_map").select("industry_id,metric_id,relevance,required_for_profile,methodology_note").eq("active", true),
+        supabase.from("benchmark_subjects").select("id,subject_name,legal_name,industry_id,country_code,size_band,currency").eq("subject_type","company").order("created_at",{ascending:false})
       ]);
       if (industryResult.error) throw industryResult.error;
       const industryRows = (industryResult.data ?? []) as Industry[];
@@ -171,6 +177,14 @@ export default function PilotProgramPage() {
       if (programResult.error) throw programResult.error;
       if (metricResult.error) throw metricResult.error;
       if (industryMetricResult.error) throw industryMetricResult.error;
+      if (companyResult.error) throw companyResult.error;
+      const rawCompanies = companyResult.data ?? [];
+      if (rawCompanies.length) {
+        const profileResult = await supabase.from("benchmark_subject_profiles").select("subject_id,city,region,employee_count,revenue_band").in("subject_id", rawCompanies.map((company: any) => company.id));
+        if (profileResult.error) throw profileResult.error;
+        const profileBySubject = new Map((profileResult.data ?? []).map((profile: any) => [profile.subject_id, profile]));
+        setCompanyProfiles(rawCompanies.filter((company: any) => profileBySubject.has(company.id)).map((company: any) => ({ ...company, ...(profileBySubject.get(company.id) as object) })) as CompanyProfileOption[]);
+      } else setCompanyProfiles([]);
       const metricRows = (metricResult.data ?? []) as Metric[];
       setMetrics(metricRows);
       setIndustryMetricMaps((industryMetricResult.data ?? []) as IndustryMetricMap[]);
@@ -248,10 +262,13 @@ export default function PilotProgramPage() {
   const availableActivities = industries.filter(i => i.parent_id === subsectorId && i.node_type === "activity");
   const activeProgram = programs.find(p => p.id === selectedProgram) ?? programs[0];
   const activeParticipants = activeProgram ? participants[activeProgram.id] ?? [] : [];
+  const matchingCompanyProfiles = companyProfiles.filter(company => company.industry_id === activeProgram?.industry_id && company.country_code === activeProgram?.country_code);
 
   useEffect(() => {
     setReadiness(null);
     setEngineResult(null);
+    setComparisonEligibility([]);
+    setSelectedCompanySubjectId("");
     if (activeProgram?.period_start) setObservationPeriodStart(activeProgram.period_start);
     if (activeProgram?.period_end) setObservationPeriodEnd(activeProgram.period_end);
   }, [activeProgram?.id, activeProgram?.period_start, activeProgram?.period_end]);
@@ -329,6 +346,7 @@ export default function PilotProgramPage() {
       const supabase = createClient();
       const { data, error: participantError } = await supabase.rpc("benchmark_add_pilot_participant", {
         p_program_id: activeProgram.id,
+        p_existing_subject_id: selectedCompanySubjectId || null,
         p_subject_name: companyName.trim(),
         p_legal_name: legalName.trim() || null,
         p_contact_name: contactName.trim(),
@@ -429,9 +447,14 @@ export default function PilotProgramPage() {
     setBusy(true); setError(""); setNotice("");
     try {
       const supabase = createClient();
-      const { data, error: readinessError } = await supabase.rpc("benchmark_study_readiness", { p_study_id: activeProgram.study_id });
-      if (readinessError) throw readinessError;
-      setReadiness(data as Readiness);
+      const [readinessResult, eligibilityResult] = await Promise.all([
+        supabase.rpc("benchmark_study_readiness", { p_study_id: activeProgram.study_id }),
+        supabase.rpc("benchmark_study_comparison_eligibility", { p_study_id: activeProgram.study_id })
+      ]);
+      if (readinessResult.error) throw readinessResult.error;
+      if (eligibilityResult.error) throw eligibilityResult.error;
+      setReadiness(readinessResult.data as Readiness);
+      setComparisonEligibility((eligibilityResult.data ?? []) as ComparisonEligibility[]);
       setNotice("État de préparation actualisé. Consultez les points bloquants avant de lancer le calcul.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Impossible de vérifier la préparation de l’étude.");
