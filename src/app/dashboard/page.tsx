@@ -68,6 +68,10 @@ export default function Dashboard() {
       {summary.studies.length ? <section className="grid">{summary.studies.map(study=><article className="tile" key={study.id}><span className="status"><i/>{statusLabel[study.status] ?? study.status}</span><h3>{study.title}</h3><p>{study.country_code ?? "Pays non précisé"} · {study.visibility === "private" ? "Privée" : study.visibility}</p><p style={{marginTop:12}}>Participants : {study.participants} · Observations : {study.observations}</p><p>À vérifier : {study.observations_to_review} · Rapports : {study.reports}</p></article>)}</section> : <section className="feature"><h3>Aucune étude pour le moment</h3><p>Commencez par créer votre premier programme pilote, choisir un secteur et inviter des entreprises volontaires.</p></section>}
     </>}
     <section className="feature pilot-dashboard-cta">
+      <div><div className="eyebrow">Votre entreprise</div><h3>Profil de comparabilité</h3><p>Renseignez votre secteur, votre taille, votre implantation et vos repères économiques pour construire des groupes de comparaison pertinents.</p></div>
+      <a className="btn pilot-cta-link" href="/dashboard/company">Compléter mon profil →</a>
+    </section>
+    <section className="feature pilot-dashboard-cta">
       <div><div className="eyebrow">Cohorte fondatrice</div><h3>Programme pilote GENESIS</h3><p>Recrutez des entreprises, suivez les invitations et recueillez les consentements avant les premiers calculs comparatifs.</p></div>
       <a className="btn pilot-cta-link" href="/dashboard/pilot">Ouvrir le Pilot Program →</a>
     </section>
