@@ -559,6 +559,8 @@ export default function PilotProgramPage() {
               <div><strong>{readiness.eligible_metric_cohorts}</strong><small>Cohortes éligibles</small></div>
             </div>
             {readiness.blockers.length ? <ul>{readiness.blockers.map(blocker=><li key={blocker}>{blockerNames[blocker] ?? blocker}</li>)}</ul> : <p>La préparation est satisfaisante pour le calcul et la publication des résultats agrégés.</p>}
+            <div className="sectionhead"><div><h3>Compatibilité des entreprises</h3><p>Contrôle du secteur, du pays, du profil économique et du consentement</p></div></div>
+            {comparisonEligibility.length ? <div className="pilot-list">{comparisonEligibility.map(item=><article className="pilot-person" key={item.study_subject_id}><div><strong>{item.subject_name}</strong><p>Profil : {item.profile_completion_pct}% · {item.participation_status}</p><small>{item.eligibility_reasons.length ? item.eligibility_reasons.join(" · ") : "Dimensions compatibles et consentement confirmé"}</small></div><span className="status"><i/>{item.compatible_for_comparison ? "Comparable" : "À compléter"}</span></article>)}</div> : <p className="pilot-hint">Aucune entreprise inscrite dans cette étude pour le moment.</p>}
           </div>}
           {engineResult?.report_id && <p className="pilot-hint">Rapport créé : {engineResult.report_id} · {engineResult.scoring?.scores_created ?? 0} scores · {engineResult.aggregation?.slices_written ?? 0} agrégats publiés.</p>}
         </section>
@@ -570,12 +572,18 @@ export default function PilotProgramPage() {
         {showCompanyForm && <form className="authcard pilot-wide-form" onSubmit={addCompany}>
           <h2>Inviter une entreprise</h2>
           <p>Ajoutez les coordonnées professionnelles du contact. Le lien de réponse sera généré après enregistrement.</p>
-          <label className="field">Nom de l'entreprise</label><input required value={companyName} onChange={e=>setCompanyName(e.target.value)} maxLength={160}/>
-          <label className="field">Raison sociale (facultatif)</label><input value={legalName} onChange={e=>setLegalName(e.target.value)} maxLength={200}/>
+          <label className="field">Réutiliser un profil entreprise existant (même activité et même pays)</label>
+          <select value={selectedCompanySubjectId} onChange={e=>{const id=e.target.value;setSelectedCompanySubjectId(id);const company=companyProfiles.find(item=>item.id===id);if(company){setCompanyName(company.subject_name);setLegalName(company.legal_name??"");setCompanySize(company.size_band??"small");}else{setCompanyName("");setLegalName("");setCompanySize("small");}}}>
+            <option value="">Créer une nouvelle fiche participante</option>
+            {matchingCompanyProfiles.map(company=><option key={company.id} value={company.id}>{company.subject_name} · {company.city ?? company.region ?? "Localisation non précisée"} · {company.size_band ?? "Taille non précisée"}</option>)}
+          </select>
+          {matchingCompanyProfiles.length===0 && <p className="pilot-hint">Aucun profil enregistré pour cette activité. Vous pouvez d’abord créer une fiche dans <a href="/dashboard/company">Profil entreprise</a>.</p>}
+          <label className="field">Nom de l'entreprise</label><input required value={companyName} readOnly={!!selectedCompanySubjectId} onChange={e=>setCompanyName(e.target.value)} maxLength={160}/>
+          <label className="field">Raison sociale (facultatif)</label><input value={legalName} readOnly={!!selectedCompanySubjectId} onChange={e=>setLegalName(e.target.value)} maxLength={200}/>
           <div className="pilot-form-grid">
             <div><label className="field">Nom du contact</label><input required value={contactName} onChange={e=>setContactName(e.target.value)} maxLength={120}/></div>
             <div><label className="field">E-mail professionnel</label><input required type="email" value={contactEmail} onChange={e=>setContactEmail(e.target.value)} maxLength={254}/></div>
-            <div><label className="field">Taille de l'entreprise</label><select value={companySize} onChange={e=>setCompanySize(e.target.value)}><option value="micro">Micro</option><option value="small">Petite</option><option value="medium">Moyenne</option><option value="large">Grande</option><option value="enterprise">Entreprise</option></select></div>
+            <div><label className="field">Taille de l'entreprise</label><select value={companySize} disabled={!!selectedCompanySubjectId} onChange={e=>setCompanySize(e.target.value)}><option value="micro">Micro</option><option value="small">Petite</option><option value="medium">Moyenne</option><option value="large">Grande</option><option value="enterprise">Entreprise</option></select></div>
           </div>
           <p className="pilot-hint">L'invitation expire après 14 jours. Le participant choisit séparément s'il autorise l'agrégation de ses données.</p>
           <button className="btn" disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer et générer l'invitation"}</button>
