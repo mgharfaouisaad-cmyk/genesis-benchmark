@@ -5,7 +5,7 @@ import type { FormEvent } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 
-type Industry = { id: string; name: string; code: string };
+type Industry = { id: string; name: string; code: string; parent_id: string | null; node_type: "sector" | "subsector" | "activity" | "profession"; localized_names: Record<string,string> | null };
 const industryLabels: Record<string, string> = {
   isic_r4_a: "Agriculture, élevage, forêt et pêche",
   isic_r4_b: "Industries extractives et mines",
@@ -29,7 +29,7 @@ const industryLabels: Record<string, string> = {
   isic_r4_t: "Services domestiques et activités des ménages",
   isic_r4_u: "Organisations et organismes extraterritoriaux"
 };
-const industryLabel = (industry: Industry) => industryLabels[industry.code] ?? industry.name;
+const industryLabel = (industry: Industry) => industry.localized_names?.fr ?? industryLabels[industry.code] ?? industry.name;
 type Metric = { id: string; metric_code: string; name: string; category: string; unit: string; value_type: string; direction: string; target_min: number | null; target_max: number | null; description: string | null };
 const metricLabels: Record<string, string> = {
   customer_acquisition_cost: "Coût d’acquisition client", customer_retention_pct: "Taux de fidélisation client",
@@ -122,6 +122,8 @@ export default function PilotProgramPage() {
   const [title, setTitle] = useState("Programme pilote GENESIS — Maroc");
   const [description, setDescription] = useState("Cohorte fondatrice d'entreprises marocaines volontaires pour tester le benchmark sectoriel.");
   const [industryId, setIndustryId] = useState("");
+  const [sectorId, setSectorId] = useState("");
+  const [subsectorId, setSubsectorId] = useState("");
   const [periodStart, setPeriodStart] = useState("2026-01-01");
   const [periodEnd, setPeriodEnd] = useState("2026-12-31");
   const [targetCompanies, setTargetCompanies] = useState("10");
@@ -156,7 +158,7 @@ export default function PilotProgramPage() {
       setUserId(authData.user.id);
 
       const [industryResult, programResult, metricResult] = await Promise.all([
-        supabase.from("benchmark_industries").select("id,name,code").eq("active", true).order("name"),
+        supabase.from("benchmark_industries").select("id,name,code,parent_id,node_type,localized_names").eq("active", true).order("name"),
         supabase.from("pilot_programs").select("id,study_id,target_companies,consent_version,created_at").order("created_at", { ascending: false }),
         supabase.from("benchmark_metric_catalog").select("id,metric_code,name,category,unit,value_type,direction,target_min,target_max,description").eq("active", true).order("category").order("name")
       ]);
@@ -167,7 +169,12 @@ export default function PilotProgramPage() {
       if (metricResult.error) throw metricResult.error;
       const metricRows = (metricResult.data ?? []) as Metric[];
       setMetrics(metricRows);
-      if (industryRows.length) setIndustryId(current => current || industryRows[0].id);
+      const firstSector = industryRows.find(i => i.node_type === "sector");
+      const firstSubsector = firstSector ? industryRows.find(i => i.parent_id === firstSector.id && i.node_type === "subsector") : undefined;
+      const firstActivity = firstSubsector ? industryRows.find(i => i.parent_id === firstSubsector.id && i.node_type === "activity") : undefined;
+      if (firstSector) setSectorId(current => current || firstSector.id);
+      if (firstSubsector) setSubsectorId(current => current || firstSubsector.id);
+      if (firstActivity || firstSubsector || firstSector) setIndustryId(current => current || (firstActivity ?? firstSubsector ?? firstSector)!.id);
       if (metricRows.length) setSelectedMetricId(current => current || metricRows[0].id);
 
       const hydrated: Program[] = [];
@@ -230,6 +237,10 @@ export default function PilotProgramPage() {
 
   useEffect(() => { void load(); }, [load]);
 
+  const selectedSector = industries.find(i => i.id === sectorId);
+  const availableSubsectors = industries.filter(i => i.parent_id === sectorId && i.node_type === "subsector");
+  const selectedSubsector = industries.find(i => i.id === subsectorId);
+  const availableActivities = industries.filter(i => i.parent_id === subsectorId && i.node_type === "activity");
   const activeProgram = programs.find(p => p.id === selectedProgram) ?? programs[0];
   const activeParticipants = activeProgram ? participants[activeProgram.id] ?? [] : [];
 
@@ -440,6 +451,7 @@ export default function PilotProgramPage() {
     <header className="topbar">
       <Link className="brand" href="/dashboard"><span className="brandmark">G</span><span>GENESIS</span></Link>
       <span className="topnote">Programme pilote · Maroc</span>
+      <Link className="status" href="/dashboard/catalogue">Catalogue métier</Link>
       <Link className="status" href="/dashboard">← Tableau de bord</Link>
     </header>
 
@@ -464,7 +476,9 @@ export default function PilotProgramPage() {
       <label className="field">Description</label>
       <textarea value={description} onChange={e=>setDescription(e.target.value)} rows={3}/>
       <div className="pilot-form-grid">
-        <div><label className="field">Secteur d'activité ({industries.length})</label><select value={industryId} onChange={e=>setIndustryId(e.target.value)} required disabled={industries.length===0}><option value="">{industries.length ? "Choisir un secteur" : "Aucun secteur chargé — actualisez la page"}</option>{industries.map(i=><option key={i.id} value={i.id}>{industryLabel(i)}</option>)}</select></div>
+        <div><label className="field">Secteur ({industries.filter(i=>i.node_type==="sector").length})</label><select value={sectorId} onChange={e=>{const id=e.target.value;const next=industries.find(i=>i.parent_id===id&&i.node_type==="subsector");const activity=next?industries.find(i=>i.parent_id===next.id&&i.node_type==="activity"):undefined;setSectorId(id);setSubsectorId(next?.id??"");setIndustryId((activity??next??industries.find(i=>i.id===id))?.id??"");}} required disabled={!industries.length}><option value="">Choisir un secteur</option>{industries.filter(i=>i.node_type==="sector").map(i=><option key={i.id} value={i.id}>{industryLabel(i)}</option>)}</select></div>
+        <div><label className="field">Sous-secteur</label><select value={subsectorId} onChange={e=>{const id=e.target.value;const activity=industries.find(i=>i.parent_id===id&&i.node_type==="activity");setSubsectorId(id);setIndustryId((activity??industries.find(i=>i.id===id))?.id??sectorId);}} required disabled={!availableSubsectors.length}><option value="">Choisir un sous-secteur</option>{availableSubsectors.map(i=><option key={i.id} value={i.id}>{industryLabel(i)}</option>)}</select></div>
+        <div><label className="field">Activité métier</label><select value={availableActivities.some(i=>i.id===industryId)?industryId:""} onChange={e=>setIndustryId(e.target.value||subsectorId)} disabled={!availableActivities.length}><option value="">Toutes les activités du sous-secteur</option>{availableActivities.map(i=><option key={i.id} value={i.id}>{industryLabel(i)}</option>)}</select><p className="pilot-hint">Le niveau sélectionné détermine le périmètre de comparaison.</p></div>
         <div><label className="field">Objectif d'entreprises</label><input type="number" min="10" max="100" value={targetCompanies} onChange={e=>setTargetCompanies(e.target.value)} required/></div>
         <div><label className="field">Début de la période</label><input type="date" max={periodEnd || undefined} value={periodStart} onChange={e=>setPeriodStart(e.target.value)}/></div>
         <div><label className="field">Fin de la période</label><input type="date" min={periodStart || undefined} value={periodEnd} onChange={e=>setPeriodEnd(e.target.value)}/></div>
