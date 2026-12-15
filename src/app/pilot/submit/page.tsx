@@ -172,8 +172,8 @@ function ParticipantSubmission() {
             <input id="participant-value" required type="number" step="any" value={numericValue} onChange={e=>setNumericValue(e.target.value)} placeholder="Ex. 24.5"/>
           </div>
           <div>
-            <label className="field" htmlFor="participant-currency">Devise de référence</label>
-            <input id="participant-currency" readOnly value={context.currency}/>
+            <label className="field" htmlFor="participant-currency">{selectedMetric?.value_type === "currency" ? "Devise de référence" : "Unité de mesure"}</label>
+            <input id="participant-currency" readOnly value={selectedMetric ? (selectedMetric.value_type === "currency" ? context.currency : (unitLabels[selectedMetric.unit] ?? selectedMetric.unit)) : "Choisissez un indicateur"}/>
           </div>
           <div>
             <label className="field" htmlFor="participant-start">Début de période</label>
@@ -192,7 +192,7 @@ function ParticipantSubmission() {
             <input id="participant-source-url" required type="url" maxLength={2048} value={sourceUrl} onChange={e=>setSourceUrl(e.target.value)} placeholder="https://…"/>
           </div>
         </div>
-        <p className="pilot-hint">N'indiquez pas de lien public vers un document financier confidentiel. Utilisez un lien de partage restreint au responsable du programme. Les fichiers téléversés directement dans GENESIS seront ajoutés dans une prochaine étape.</p>
+        <p className="pilot-hint">N'indiquez pas de lien public vers un document financier confidentiel. Utilisez un lien de partage restreint au responsable du programme. Une seule déclaration est acceptée par indicateur et période. Pour corriger une valeur déjà transmise, contactez le responsable du programme. Le téléversement direct de justificatifs dans GENESIS sera ajouté dans une prochaine étape.</p>
         <button className="btn" disabled={busy || !selectedMetric || !numericValue || !sourceTitle.trim() || !sourceUrl.trim()}>{busy ? "Transmission…" : "Transmettre cet indicateur"}</button>
       </form>
     </> : <section className="feature"><h3>Accès indisponible</h3><p>Ce lien a peut-être expiré, été révoqué ou le programme de collecte est terminé. Contactez le responsable du programme pour obtenir un nouvel accès.</p></section>}
