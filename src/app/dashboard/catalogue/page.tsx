@@ -76,7 +76,8 @@ export default function IndustryCataloguePage() {
     if(!q) return [];
     return nodes.filter(n=>[n.name,n.code,n.localized_names?.fr,n.description].some(v=>v?.toLocaleLowerCase("fr").includes(q))).slice(0,30);
   },[nodes,search]);
-  const selectedMappings = mappings.filter(x=>x.industry_id===selectedId);
+  const ancestorIds = new Set(ancestors.map(n=>n.id));
+  const selectedMappings = mappings.filter(x=>ancestorIds.has(x.industry_id));
   const metricById = new Map(metrics.map(m=>[m.id,m]));
   const linkedMetrics = selectedMappings.map(x=>({mapping:x,metric:metricById.get(x.metric_id)})).filter(x=>x.metric);
   const roots = nodes.filter(n=>n.node_type==="sector");
@@ -138,11 +139,12 @@ export default function IndustryCataloguePage() {
     </section>
 
     {selected && <section className="feature" style={{marginTop:16}}>
-      <div className="sectionhead" style={{marginTop:0}}><div><h2>Indicateurs associés</h2><p>{linkedMetrics.length} indicateur(s) relié(s) à ce niveau du référentiel</p></div></div>
+      <div className="sectionhead" style={{marginTop:0}}><div><h2>Indicateurs associés</h2><p>{linkedMetrics.length} indicateur(s) applicables, hérités du niveau sélectionné et de ses parents</p></div></div>
       {linkedMetrics.length ? <div style={{display:"grid",gap:10}}>
         {linkedMetrics.map(({mapping,metric})=><article key={metric!.id} className="pilot-observation">
           <div className="pilot-observation-head"><div><strong>{metric!.name}</strong><p>{metric!.category} · {metric!.unit}</p></div><span className="status"><i/>{relevanceLabel[mapping.relevance] ?? mapping.relevance}</span></div>
           <p className="pilot-hint">{metric!.description}</p>
+          <p className="pilot-hint">Périmètre d’affectation : {label(nodes.find(n=>n.id===mapping.industry_id) ?? selected!)}</p>
           <p className="pilot-hint"><strong>Règle de lecture :</strong> {directionLabel[metric!.direction] ?? metric!.direction}{mapping.required_for_profile ? " · Requis pour le profil métier" : ""}</p>
           {mapping.methodology_note && <p className="pilot-hint">{mapping.methodology_note}</p>}
           {metric!.metadata?.formula && <p className="pilot-hint"><strong>Formule :</strong> <code>{metric!.metadata.formula}</code></p>}
