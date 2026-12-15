@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 
 export default function Home() {
@@ -27,7 +28,7 @@ export default function Home() {
     <header className="topbar">
       <a className="brand" href="/"><span className="brandmark">G</span><span>GENESIS</span></a>
       <span className="topnote">Benchmark intelligence platform</span>
-      <span className="status"><i/> Plateforme en préparation</span>
+      <div style={{display:"flex",gap:10,alignItems:"center"}}><Link href="/signup" className="status">Créer un compte</Link><span className="status"><i/> Plateforme en préparation</span></div>
     </header>
     <section className="hero">
       <div>
@@ -54,6 +55,7 @@ export default function Home() {
       <label className="field" htmlFor="password">Mot de passe</label><input id="password" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Votre mot de passe"/>
       <button className="btn" disabled={busy}>{busy ? "Connexion…" : "Accéder à mon espace"}</button>
       {message && <p className="message" role="status">{message}</p>}
+      <p style={{marginTop:18}}>Nouveau sur GENESIS ? <Link href="/signup" style={{color:"var(--accent)",fontWeight:700}}>Créer mon compte</Link></p>
     </form>
     <footer className="footer"><span>© 2026 GENESIS Benchmark</span><span>Mesure · Confidentialité · Progrès</span></footer>
   </main>;
