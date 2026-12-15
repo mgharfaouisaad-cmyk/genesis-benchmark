@@ -30,7 +30,8 @@ const industryLabels: Record<string, string> = {
   isic_r4_u: "Organisations et organismes extraterritoriaux"
 };
 const industryLabel = (industry: Industry) => industry.localized_names?.fr ?? industryLabels[industry.code] ?? industry.name;
-type Metric = { id: string; metric_code: string; name: string; category: string; unit: string; value_type: string; direction: string; target_min: number | null; target_max: number | null; description: string | null };
+type Metric = { id: string; metric_code: string; name: string; category: string; unit: string; value_type: string; direction: string; target_min: number | null; target_max: number | null; description: string | null; metadata?: Record<string, unknown> };
+type IndustryMetricMap = { industry_id: string; metric_id: string; relevance: string; required_for_profile: boolean; methodology_note: string | null };
 const metricLabels: Record<string, string> = {
   customer_acquisition_cost: "Coût d’acquisition client", customer_retention_pct: "Taux de fidélisation client",
   current_ratio: "Ratio de liquidité générale", gross_margin_pct: "Marge brute", net_margin_pct: "Marge nette",
@@ -106,6 +107,7 @@ export default function PilotProgramPage() {
   const [userId, setUserId] = useState("");
   const [industries, setIndustries] = useState<Industry[]>([]);
   const [metrics, setMetrics] = useState<Metric[]>([]);
+  const [industryMetricMaps, setIndustryMetricMaps] = useState<IndustryMetricMap[]>([]);
   const [programs, setPrograms] = useState<Program[]>([]);
   const [participants, setParticipants] = useState<Record<string, Participant[]>>({});
   const [consents, setConsents] = useState<Record<string, Consent[]>>({});
@@ -157,18 +159,21 @@ export default function PilotProgramPage() {
       }
       setUserId(authData.user.id);
 
-      const [industryResult, programResult, metricResult] = await Promise.all([
+      const [industryResult, programResult, metricResult, industryMetricResult] = await Promise.all([
         supabase.from("benchmark_industries").select("id,name,code,parent_id,node_type,localized_names").eq("active", true).order("name"),
         supabase.from("pilot_programs").select("id,study_id,target_companies,consent_version,created_at").order("created_at", { ascending: false }),
-        supabase.from("benchmark_metric_catalog").select("id,metric_code,name,category,unit,value_type,direction,target_min,target_max,description").eq("active", true).order("category").order("name")
+        supabase.from("benchmark_metric_catalog").select("id,metric_code,name,category,unit,value_type,direction,target_min,target_max,description,metadata").eq("active", true).order("category").order("name"),
+        supabase.from("benchmark_industry_metric_map").select("industry_id,metric_id,relevance,required_for_profile,methodology_note").eq("active", true)
       ]);
       if (industryResult.error) throw industryResult.error;
       const industryRows = (industryResult.data ?? []) as Industry[];
       setIndustries(industryRows);
       if (programResult.error) throw programResult.error;
       if (metricResult.error) throw metricResult.error;
+      if (industryMetricResult.error) throw industryMetricResult.error;
       const metricRows = (metricResult.data ?? []) as Metric[];
       setMetrics(metricRows);
+      setIndustryMetricMaps((industryMetricResult.data ?? []) as IndustryMetricMap[]);
       const firstSector = industryRows.find(i => i.node_type === "sector");
       const firstSubsector = firstSector ? industryRows.find(i => i.parent_id === firstSector.id && i.node_type === "subsector") : undefined;
       const firstActivity = firstSubsector ? industryRows.find(i => i.parent_id === firstSubsector.id && i.node_type === "activity") : undefined;
@@ -266,6 +271,14 @@ export default function PilotProgramPage() {
   const pendingReview = activeObservations.filter(o => o.verification_status === "unverified").length;
   const progress = activeProgram ? Math.min(100, Math.round((accepted / activeProgram.target_companies) * 100)) : 0;
   const metricById = new Map(metrics.map(metric => [metric.id, metric]));
+  const industryScopeIds = new Set<string>();
+  let scopeNode = industries.find(i => i.id === industryId) ?? null;
+  while (scopeNode) {
+    industryScopeIds.add(scopeNode.id);
+    scopeNode = industries.find(i => i.id === scopeNode?.parent_id) ?? null;
+  }
+  const mappedMetricIds = new Set(industryMetricMaps.filter(m => industryScopeIds.has(m.industry_id)).map(m => m.metric_id));
+  const availableMetrics = metrics.filter(m => m.metadata?.scope !== "sector_specific" || mappedMetricIds.has(m.id));
   const selectedMetric = metrics.find(metric => metric.id === selectedMetricId);
   const participantById = new Map(activeParticipants.map(person => [person.id, person]));
 
@@ -565,7 +578,7 @@ export default function PilotProgramPage() {
           <p>Seules les entreprises ayant accepté l'invitation peuvent être renseignées. Toute valeur reste en attente jusqu'à sa vérification.</p>
           <div className="pilot-form-grid">
             <div><label className="field">Entreprise</label><select required value={selectedParticipantId} onChange={e=>setSelectedParticipantId(e.target.value)}><option value="">Choisir une entreprise acceptée</option>{acceptedPeople.map(p=><option key={p.id} value={p.id}>{p.subject_name}</option>)}</select></div>
-            <div><label className="field">Indicateur</label><select required value={selectedMetricId} onChange={e=>setSelectedMetricId(e.target.value)}><option value="">Choisir un indicateur</option>{metrics.map(m=><option key={m.id} value={m.id}>{metricCategoryLabel(m.category)} · {metricLabel(m)} · {metricUnitLabel(m.unit)}</option>)}</select></div>
+            <div><label className="field">Indicateur</label><select required value={selectedMetricId} onChange={e=>setSelectedMetricId(e.target.value)}><option value="">Choisir un indicateur ({availableMetrics.length} disponibles)</option>{availableMetrics.map(m=><option key={m.id} value={m.id}>{metricCategoryLabel(m.category)} · {metricLabel(m)} · {metricUnitLabel(m.unit)}</option>)}</select></div>
             <div><label className="field">Valeur numérique</label><input required type="number" step="any" value={observationValue} onChange={e=>setObservationValue(e.target.value)} placeholder="Ex. 18.5"/></div>
             <div><label className="field">Unité de l'indicateur</label><input readOnly value={selectedMetricId ? metricUnitLabel(metrics.find(m=>m.id===selectedMetricId)?.unit ?? "") : "Sélectionnez un indicateur"}/></div>
             <div><label className="field">Début de période</label><input required type="date" min={activeProgram.period_start ?? undefined} max={activeProgram.period_end ?? undefined} value={observationPeriodStart} onChange={e=>setObservationPeriodStart(e.target.value)}/></div>
@@ -574,7 +587,7 @@ export default function PilotProgramPage() {
             <div><label className="field">URL de la source (accès contrôlé)</label><input required type="url" value={sourceUrl} onChange={e=>setSourceUrl(e.target.value)} placeholder="https://…"/></div>
           </div>
           {selectedMetric && <p className="pilot-hint"><strong>{metricCategoryLabel(selectedMetric.category)} · {metricLabel(selectedMetric)}</strong><br/>{metricDescription(selectedMetric)}<br/>{metricScoringNote(selectedMetric)} Les montants sont exprimés dans la devise du profil entreprise (MAD par défaut). N’utilisez pas de lien public vers un document financier confidentiel.</p>}
-          <button className="btn" disabled={busy || acceptedPeople.length===0 || metrics.length===0}>{busy ? "Enregistrement…" : "Enregistrer l'observation"}</button>
+          <button className="btn" disabled={busy || acceptedPeople.length===0 || availableMetrics.length===0}>{busy ? "Enregistrement…" : "Enregistrer l'observation"}</button>
         </form>
 
         <section className="pilot-list">
