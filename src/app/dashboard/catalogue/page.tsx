@@ -83,6 +83,7 @@ export default function IndustryCataloguePage() {
   const roots = nodes.filter(n=>n.node_type==="sector");
   const subCount = nodes.filter(n=>n.node_type==="subsector").length;
   const activityCount = nodes.filter(n=>n.node_type==="activity").length;
+  const sectorKpiCount = metrics.filter(m=>m.metadata?.scope==="sector_specific").length;
 
   function label(n:Node) { return n.localized_names?.fr || n.name; }
   function choose(n:Node) { setSelectedId(n.id); setSearch(""); }
@@ -97,10 +98,11 @@ export default function IndustryCataloguePage() {
     <h1 style={{fontFamily:"Manrope",fontSize:"clamp(32px,5vw,48px)",letterSpacing:"-.04em",margin:"14px 0 8px"}}>Catalogue des secteurs & métiers.</h1>
     <p className="lead">Une taxonomie structurée pour sélectionner la bonne activité, charger les indicateurs pertinents et comparer uniquement des organisations réellement comparables.</p>
 
-    <section className="grid" style={{marginTop:24}}>
+    <section className="grid" style={{marginTop:24,gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))"}}>
       <article className="tile"><div className="num">{roots.length}</div><h3>Secteurs</h3><p>Classification ISIC Rev.4</p></article>
       <article className="tile"><div className="num">{subCount}</div><h3>Sous-secteurs</h3><p>Segments d’activité spécialisés</p></article>
       <article className="tile"><div className="num">{activityCount}</div><h3>Activités</h3><p>Catégories métier opérationnelles</p></article>
+      <article className="tile"><div className="num">{sectorKpiCount}</div><h3>Indicateurs sectoriels</h3><p>Indicateurs reliés aux activités</p></article>
     </section>
 
     {error && <p className="message" role="alert">{error}</p>}
