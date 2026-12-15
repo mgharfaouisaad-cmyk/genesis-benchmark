@@ -67,6 +67,10 @@ export default function Dashboard() {
     {!loading && summary && <><div className="sectionhead"><div><h2>Vos études</h2><p>État d'avancement et qualité des données</p></div></div>
       {summary.studies.length ? <section className="grid">{summary.studies.map(study=><article className="tile" key={study.id}><span className="status"><i/>{statusLabel[study.status] ?? study.status}</span><h3>{study.title}</h3><p>{study.country_code ?? "Pays non précisé"} · {study.visibility === "private" ? "Privée" : study.visibility}</p><p style={{marginTop:12}}>Participants : {study.participants} · Observations : {study.observations}</p><p>À vérifier : {study.observations_to_review} · Rapports : {study.reports}</p></article>)}</section> : <section className="feature"><h3>Aucune étude pour le moment</h3><p>Votre espace est prêt. Le parcours de création et de collecte sera activé dans la prochaine étape du produit.</p></section>}
     </>}
+    <section className="feature pilot-dashboard-cta">
+      <div><div className="eyebrow">Cohorte fondatrice</div><h3>Programme pilote GENESIS</h3><p>Recrutez des entreprises, suivez les invitations et recueillez les consentements avant les premiers calculs comparatifs.</p></div>
+      <a className="btn pilot-cta-link" href="/dashboard/pilot">Ouvrir le Pilot Program →</a>
+    </section>
     <footer className="footer"><span>© 2026 GENESIS Benchmark</span><span>Session sécurisée Supabase</span></footer>
   </main>;
 }
