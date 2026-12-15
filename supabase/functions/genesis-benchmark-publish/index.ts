@@ -60,7 +60,31 @@ Deno.serve(async (request: Request) => {
     if (study.status === "published") {
       return reply(409, { success: false, error: "study_already_published" });
     }
+    if (study.status !== "collecting" && study.status !== "analyzing") {
+      return reply(409, { success: false, error: "study_not_ready_for_analysis" });
+    }
+
+    // Preflight while the study is still collecting. Do not close the collection
+    // window until every publication prerequisite except the analysis-stage flag
+    // has been satisfied.
+    let { data: readiness, error: readinessError } = await userClient.rpc("benchmark_study_readiness", {
+      p_study_id: studyId
+    });
+    if (readinessError) return reply(500, { success: false, error: "readiness_check_failed" });
+
     if (study.status === "collecting") {
+      const preflightBlockers = Array.isArray(readiness?.blockers)
+        ? readiness.blockers.filter((blocker: string) => blocker !== "study_not_in_analysis_stage")
+        : ["readiness_result_invalid"];
+      if (preflightBlockers.length > 0) {
+        return reply(409, {
+          success: false,
+          error: "study_not_ready_for_analysis",
+          blockers: preflightBlockers,
+          readiness
+        });
+      }
+
       const { error: advanceError } = await userClient.rpc("benchmark_advance_study", {
         p_study_id: studyId,
         p_target_status: "analyzing"
@@ -68,15 +92,18 @@ Deno.serve(async (request: Request) => {
       if (advanceError) {
         return reply(409, { success: false, error: advanceError.message });
       }
-    } else if (study.status !== "analyzing") {
-      return reply(409, { success: false, error: "study_not_ready_for_analysis" });
+
+      // Re-read readiness after the state transition to guard against changes
+      // between preflight and analysis.
+      const postAdvance = await userClient.rpc("benchmark_study_readiness", {
+        p_study_id: studyId
+      });
+      readiness = postAdvance.data;
+      readinessError = postAdvance.error;
+      if (readinessError) return reply(500, { success: false, error: "readiness_check_failed" });
     }
 
-    const { data: readiness, error: readinessError } = await userClient.rpc("benchmark_study_readiness", {
-      p_study_id: studyId
-    });
-    if (readinessError) return reply(500, { success: false, error: "readiness_check_failed" });
-    if (!readiness?.ready_for_publication) {
+    if (!readiness?.ready_for_publication || (Array.isArray(readiness?.blockers) && readiness.blockers.length > 0)) {
       return reply(409, {
         success: false,
         error: "study_not_ready_for_publication",
