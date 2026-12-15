@@ -67,6 +67,7 @@ type Participant = {
   created_at: string; subject_name: string; legal_name: string | null;
   invitee_email: string | null; response_status: string | null;
   expires_at: string | null; responded_at: string | null;
+  invitation_id: string | null; revoked_at: string | null;
 };
 type Consent = {
   id: string; invitee_email: string; participation_accepted: boolean;
@@ -176,7 +177,7 @@ export default function PilotProgramPage() {
       for (const row of programResult.data ?? []) {
         const [studyResult, subjectResult, consentResult] = await Promise.all([
           supabase.from("benchmark_studies").select("title,description,status,country_code,minimum_cohort_size,industry_id,period_start,period_end").eq("id", row.study_id).single(),
-          supabase.from("benchmark_study_subjects").select("id,participation_status,consent_to_aggregate,created_at,benchmark_subjects(subject_name,legal_name),benchmark_invitations(invitee_email,response_status,expires_at,responded_at)").eq("study_id", row.study_id).order("created_at", { ascending: false }),
+          supabase.from("benchmark_study_subjects").select("id,participation_status,consent_to_aggregate,created_at,benchmark_subjects(subject_name,legal_name),benchmark_invitations(id,invitee_email,response_status,expires_at,responded_at,revoked_at)").eq("study_id", row.study_id).order("created_at", { ascending: false }),
           supabase.from("pilot_consent_records").select("id,invitee_email,participation_accepted,aggregate_consent,response_at,consent_version").eq("program_id", row.id).order("response_at", { ascending: false })
         ]);
         if (studyResult.error) throw studyResult.error;
@@ -195,7 +196,9 @@ export default function PilotProgramPage() {
             invitee_email: invitation?.invitee_email ?? null,
             response_status: invitation?.response_status ?? null,
             expires_at: invitation?.expires_at ?? null,
-            responded_at: invitation?.responded_at ?? null
+            responded_at: invitation?.responded_at ?? null,
+            invitation_id: invitation?.id ?? null,
+            revoked_at: invitation?.revoked_at ?? null
           } as Participant;
         });
         participantMap[row.id] = people;
@@ -319,6 +322,25 @@ export default function PilotProgramPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ajout de l'entreprise impossible.");
       await load();
+    } finally { setBusy(false); }
+  }
+
+  async function revokeParticipantAccess(person: Participant) {
+    if (!person.invitation_id || person.revoked_at) return;
+    if (!window.confirm(`Révoquer immédiatement l’accès de ${person.subject_name} au portail de collecte ?`)) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const supabase = createClient();
+      const { error: revokeError } = await supabase.from("benchmark_invitations")
+        .update({ revoked_at: new Date().toISOString() })
+        .eq("id", person.invitation_id)
+        .eq("owner_id", userId)
+        .is("revoked_at", null);
+      if (revokeError) throw revokeError;
+      setNotice(`L’accès de ${person.subject_name} a été révoqué. Son jeton de portail ne permet plus de consulter ni de transmettre des données.`);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "La révocation de l’accès a échoué.");
     } finally { setBusy(false); }
   }
 
@@ -507,7 +529,11 @@ export default function PilotProgramPage() {
           {activeParticipants.length === 0 ? <div className="feature"><h3>Votre cohorte est vide</h3><p>Ajoutez votre première entreprise volontaire. Vous pourrez lui transmettre son lien de consentement.</p></div> :
           activeParticipants.map(person=><article className="pilot-person" key={person.id}>
             <div><strong>{person.subject_name}</strong><p>{person.invitee_email ?? "Invitation en préparation"}</p><small>{person.legal_name ?? "Entreprise marocaine"}</small></div>
-            <div className="pilot-person-status"><span className="status"><i/>{statusNames[person.participation_status] ?? person.participation_status}</span><small>{person.response_status === "accepted" ? (person.consent_to_aggregate ? "Agrégation autorisée" : "Participation seule") : person.response_status === "declined" ? "Invitation refusée" : person.expires_at ? `Expire le ${new Date(person.expires_at).toLocaleDateString("fr-FR")}` : "En attente"}</small></div>
+            <div className="pilot-person-status">
+              <span className="status"><i/>{statusNames[person.participation_status] ?? person.participation_status}</span>
+              <small>{person.revoked_at ? (person.response_status === "accepted" ? "Accès révoqué" : "Invitation annulée") : person.response_status === "accepted" ? (person.consent_to_aggregate ? "Agrégation autorisée" : "Participation seule") : person.response_status === "declined" ? "Invitation refusée" : person.expires_at ? `Expire le ${new Date(person.expires_at).toLocaleDateString("fr-FR")}` : "En attente"}</small>
+              {!person.revoked_at && person.invitation_id && person.response_status !== "declined" && <button type="button" className="pilot-decline" disabled={busy} onClick={()=>void revokeParticipantAccess(person)}>{person.response_status === "accepted" ? "Révoquer l’accès portail" : "Annuler l’invitation"}</button>}
+            </div>
           </article>)}
         </section>
 
