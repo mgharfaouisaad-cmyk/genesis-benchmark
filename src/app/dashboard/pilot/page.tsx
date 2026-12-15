@@ -30,7 +30,7 @@ const industryLabels: Record<string, string> = {
   isic_r4_u: "Organisations et organismes extraterritoriaux"
 };
 const industryLabel = (industry: Industry) => industryLabels[industry.code] ?? industry.name;
-type Metric = { id: string; metric_code: string; name: string; category: string; unit: string; value_type: string; direction: string; description: string | null };
+type Metric = { id: string; metric_code: string; name: string; category: string; unit: string; value_type: string; direction: string; target_min: number | null; target_max: number | null; description: string | null };
 const metricLabels: Record<string, string> = {
   customer_acquisition_cost: "Coût d’acquisition client", customer_retention_pct: "Taux de fidélisation client",
   current_ratio: "Ratio de liquidité générale", gross_margin_pct: "Marge brute", net_margin_pct: "Marge nette",
@@ -56,6 +56,9 @@ const metricLabel = (metric: Metric) => metricLabels[metric.metric_code] ?? metr
 const metricDescription = (metric: Metric) => metricDescriptions[metric.metric_code] ?? metric.description ?? "Définition non renseignée.";
 const metricCategoryLabel = (category: string) => metricCategoryLabels[category] ?? category;
 const metricUnitLabel = (unit: string) => metricUnitLabels[unit] ?? unit;
+const metricScoringNote = (metric: Metric) => metric.direction === "target_range" && (metric.target_min === null || metric.target_max === null)
+  ? "Plage cible non définie : le percentile et la médiane restent consultables, mais aucun score de performance sur 100 ne sera calculé tant qu’une cible sectorielle n’aura pas été validée."
+  : `Sens de lecture : ${directionNames[metric.direction] ?? "À documenter"}.`;
 type Program = {
   id: string; study_id: string; target_companies: number; consent_version: string;
   created_at: string; title: string; description: string | null; status: string;
@@ -153,7 +156,7 @@ export default function PilotProgramPage() {
       const [industryResult, programResult, metricResult] = await Promise.all([
         supabase.from("benchmark_industries").select("id,name,code").eq("active", true).order("name"),
         supabase.from("pilot_programs").select("id,study_id,target_companies,consent_version,created_at").order("created_at", { ascending: false }),
-        supabase.from("benchmark_metric_catalog").select("id,metric_code,name,category,unit,value_type,direction,description").eq("active", true).order("category").order("name")
+        supabase.from("benchmark_metric_catalog").select("id,metric_code,name,category,unit,value_type,direction,target_min,target_max,description").eq("active", true).order("category").order("name")
       ]);
       if (industryResult.error) throw industryResult.error;
       const industryRows = (industryResult.data ?? []) as Industry[];
@@ -529,7 +532,7 @@ export default function PilotProgramPage() {
             <div><label className="field">Titre de la source</label><input required value={sourceTitle} onChange={e=>setSourceTitle(e.target.value)} maxLength={200} placeholder="États financiers 2026"/></div>
             <div><label className="field">URL de la source (accès contrôlé)</label><input required type="url" value={sourceUrl} onChange={e=>setSourceUrl(e.target.value)} placeholder="https://…"/></div>
           </div>
-          {selectedMetric && <p className="pilot-hint"><strong>{metricCategoryLabel(selectedMetric.category)} · {metricLabel(selectedMetric)}</strong><br/>{metricDescription(selectedMetric)}<br/>Sens : {directionNames[selectedMetric.direction] ?? "À documenter"}. Les montants sont exprimés dans la devise du profil entreprise (MAD par défaut). N’utilisez pas de lien public vers un document financier confidentiel.</p>}
+          {selectedMetric && <p className="pilot-hint"><strong>{metricCategoryLabel(selectedMetric.category)} · {metricLabel(selectedMetric)}</strong><br/>{metricDescription(selectedMetric)}<br/>{metricScoringNote(selectedMetric)} Les montants sont exprimés dans la devise du profil entreprise (MAD par défaut). N’utilisez pas de lien public vers un document financier confidentiel.</p>}
           <button className="btn" disabled={busy || acceptedPeople.length===0 || metrics.length===0}>{busy ? "Enregistrement…" : "Enregistrer l'observation"}</button>
         </form>
 
