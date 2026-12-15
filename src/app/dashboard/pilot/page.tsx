@@ -60,6 +60,7 @@ type Program = {
   id: string; study_id: string; target_companies: number; consent_version: string;
   created_at: string; title: string; description: string | null; status: string;
   country_code: string | null; minimum_cohort_size: number; industry_id: string | null;
+  period_start: string | null; period_end: string | null;
 };
 type Participant = {
   id: string; participation_status: string; consent_to_aggregate: boolean;
@@ -174,7 +175,7 @@ export default function PilotProgramPage() {
       const observationMap: Record<string, Observation[]> = {};
       for (const row of programResult.data ?? []) {
         const [studyResult, subjectResult, consentResult] = await Promise.all([
-          supabase.from("benchmark_studies").select("title,description,status,country_code,minimum_cohort_size,industry_id").eq("id", row.study_id).single(),
+          supabase.from("benchmark_studies").select("title,description,status,country_code,minimum_cohort_size,industry_id,period_start,period_end").eq("id", row.study_id).single(),
           supabase.from("benchmark_study_subjects").select("id,participation_status,consent_to_aggregate,created_at,benchmark_subjects(subject_name,legal_name),benchmark_invitations(invitee_email,response_status,expires_at,responded_at)").eq("study_id", row.study_id).order("created_at", { ascending: false }),
           supabase.from("pilot_consent_records").select("id,invitee_email,participation_accepted,aggregate_consent,response_at,consent_version").eq("program_id", row.id).order("response_at", { ascending: false })
         ]);
@@ -229,7 +230,12 @@ export default function PilotProgramPage() {
   const activeProgram = programs.find(p => p.id === selectedProgram) ?? programs[0];
   const activeParticipants = activeProgram ? participants[activeProgram.id] ?? [] : [];
 
-  useEffect(() => { setReadiness(null); setEngineResult(null); }, [activeProgram?.id]);
+  useEffect(() => {
+    setReadiness(null);
+    setEngineResult(null);
+    if (activeProgram?.period_start) setObservationPeriodStart(activeProgram.period_start);
+    if (activeProgram?.period_end) setObservationPeriodEnd(activeProgram.period_end);
+  }, [activeProgram?.id]);
 
   useEffect(() => {
     const firstActive = activeParticipants.find(person => person.participation_status === "active" || person.participation_status === "completed");
@@ -251,6 +257,10 @@ export default function PilotProgramPage() {
 
   async function createProgram(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (periodStart && periodEnd && periodStart > periodEnd) {
+      setError("La fin de période doit être postérieure ou égale au début.");
+      return;
+    }
     setBusy(true); setError(""); setNotice("");
     try {
       const supabase = createClient();
@@ -518,8 +528,8 @@ export default function PilotProgramPage() {
             <div><label className="field">Indicateur</label><select required value={selectedMetricId} onChange={e=>setSelectedMetricId(e.target.value)}><option value="">Choisir un indicateur</option>{metrics.map(m=><option key={m.id} value={m.id}>{metricCategoryLabel(m.category)} · {metricLabel(m)} · {metricUnitLabel(m.unit)}</option>)}</select></div>
             <div><label className="field">Valeur numérique</label><input required type="number" step="any" value={observationValue} onChange={e=>setObservationValue(e.target.value)} placeholder="Ex. 18.5"/></div>
             <div><label className="field">Unité de l'indicateur</label><input readOnly value={selectedMetricId ? metricUnitLabel(metrics.find(m=>m.id===selectedMetricId)?.unit ?? "") : "Sélectionnez un indicateur"}/></div>
-            <div><label className="field">Début de période</label><input required type="date" value={observationPeriodStart} onChange={e=>setObservationPeriodStart(e.target.value)}/></div>
-            <div><label className="field">Fin de période</label><input required type="date" min={observationPeriodStart} value={observationPeriodEnd} onChange={e=>setObservationPeriodEnd(e.target.value)}/></div>
+            <div><label className="field">Début de période</label><input required type="date" min={activeProgram.period_start ?? undefined} max={activeProgram.period_end ?? undefined} value={observationPeriodStart} onChange={e=>setObservationPeriodStart(e.target.value)}/></div>
+            <div><label className="field">Fin de période</label><input required type="date" min={observationPeriodStart > (activeProgram.period_start ?? observationPeriodStart) ? observationPeriodStart : (activeProgram.period_start ?? observationPeriodStart)} max={activeProgram.period_end ?? undefined} value={observationPeriodEnd} onChange={e=>setObservationPeriodEnd(e.target.value)}/></div>
             <div><label className="field">Titre de la source</label><input required value={sourceTitle} onChange={e=>setSourceTitle(e.target.value)} maxLength={200} placeholder="États financiers 2026"/></div>
             <div><label className="field">URL de la source (accès contrôlé)</label><input required type="url" value={sourceUrl} onChange={e=>setSourceUrl(e.target.value)} placeholder="https://…"/></div>
           </div>
