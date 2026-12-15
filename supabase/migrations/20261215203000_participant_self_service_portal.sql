@@ -76,6 +76,7 @@ begin
          b.subject_name,b.size_band,b.currency,ind.name as industry_name
     into v_ctx
   from public.benchmark_participant_portal_tokens pt
+  join public.benchmark_invitations i on i.id=pt.invitation_id and i.owner_id=pt.owner_id and i.revoked_at is null and i.response_status='accepted'
   join public.benchmark_study_subjects ss on ss.id=pt.study_subject_id and ss.owner_id=pt.owner_id
   join public.benchmark_studies st on st.id=ss.study_id and st.owner_id=ss.owner_id
   join public.benchmark_subjects b on b.id=ss.subject_id and b.owner_id=ss.owner_id
@@ -136,6 +137,7 @@ begin
          st.period_start,st.period_end
     into v_ctx
   from public.benchmark_participant_portal_tokens pt
+  join public.benchmark_invitations i on i.id=pt.invitation_id and i.owner_id=pt.owner_id and i.revoked_at is null and i.response_status='accepted'
   join public.benchmark_study_subjects ss on ss.id=pt.study_subject_id and ss.owner_id=pt.owner_id
   join public.benchmark_studies st on st.id=ss.study_id and st.owner_id=ss.owner_id
   where pt.token_hash=pg_catalog.encode(extensions.digest(pg_catalog.convert_to(p_access_token,'UTF8'),'sha256'),'hex')
