@@ -344,7 +344,7 @@ export default function PilotProgramPage() {
     setBusy(true); setError(""); setNotice(""); setInviteLink("");
     try {
       const supabase = createClient();
-      const { data, error: participantError } = await supabase.rpc("benchmark_add_pilot_participant", {
+      const { data, error: participantError } = await supabase.rpc("benchmark_add_pilot_participant_v2", {
         p_program_id: activeProgram.id,
         p_existing_subject_id: selectedCompanySubjectId || null,
         p_subject_name: companyName.trim(),
