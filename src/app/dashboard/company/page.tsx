@@ -100,7 +100,7 @@ export default function CompanyProfilePage() {
       <article className="tile"><div className="num">{readiness.profile_completion_pct}%</div><h3>Profil renseigné</h3><p>Complétude des dimensions de comparaison</p></article>
       <article className="tile"><div className="num">{readiness.compatible_for_comparison?"Prêt":"À compléter"}</div><h3>Comparabilité</h3><p>{readiness.compatible_for_comparison?"Dimensions minimales disponibles":"Des informations de référence manquent"}</p></article>
     </section>}
-    {readiness?.missing_dimensions?.length>0&&<p className="pilot-hint">À compléter : {readiness.missing_dimensions.join(" · ")}</p>}
+    {readiness && readiness.missing_dimensions.length > 0 && <p className="pilot-hint">À compléter : {readiness.missing_dimensions.join(" · ")}</p>}
     {loading?<p className="lead">Chargement du profil…</p>:<form className="authcard pilot-wide-form" onSubmit={save}>
       <h2>Identité et activité</h2><p>Ces informations servent à classer l'entreprise dans la bonne cohorte métier.</p>
       <div className="pilot-form-grid">
