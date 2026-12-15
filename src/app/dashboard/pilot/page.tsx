@@ -444,8 +444,8 @@ export default function PilotProgramPage() {
       <div className="pilot-form-grid">
         <div><label className="field">Secteur d'activité ({industries.length})</label><select value={industryId} onChange={e=>setIndustryId(e.target.value)} required disabled={industries.length===0}><option value="">{industries.length ? "Choisir un secteur" : "Aucun secteur chargé — actualisez la page"}</option>{industries.map(i=><option key={i.id} value={i.id}>{industryLabel(i)}</option>)}</select></div>
         <div><label className="field">Objectif d'entreprises</label><input type="number" min="10" max="100" value={targetCompanies} onChange={e=>setTargetCompanies(e.target.value)} required/></div>
-        <div><label className="field">Début de la période</label><input type="date" value={periodStart} onChange={e=>setPeriodStart(e.target.value)}/></div>
-        <div><label className="field">Fin de la période</label><input type="date" value={periodEnd} onChange={e=>setPeriodEnd(e.target.value)}/></div>
+        <div><label className="field">Début de la période</label><input type="date" max={periodEnd || undefined} value={periodStart} onChange={e=>setPeriodStart(e.target.value)}/></div>
+        <div><label className="field">Fin de la période</label><input type="date" min={periodStart || undefined} value={periodEnd} onChange={e=>setPeriodEnd(e.target.value)}/></div>
       </div>
       <p className="pilot-hint">Pays de référence : Maroc · Devise des entreprises : MAD · Cohorte minimale : 10.</p>
       <button className="btn" disabled={busy}>{busy ? "Création…" : "Créer le programme"}</button>
