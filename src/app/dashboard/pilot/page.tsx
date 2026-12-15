@@ -235,7 +235,7 @@ export default function PilotProgramPage() {
     setEngineResult(null);
     if (activeProgram?.period_start) setObservationPeriodStart(activeProgram.period_start);
     if (activeProgram?.period_end) setObservationPeriodEnd(activeProgram.period_end);
-  }, [activeProgram?.id]);
+  }, [activeProgram?.id, activeProgram?.period_start, activeProgram?.period_end]);
 
   useEffect(() => {
     const firstActive = activeParticipants.find(person => person.participation_status === "active" || person.participation_status === "completed");
