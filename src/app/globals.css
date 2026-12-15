@@ -88,3 +88,14 @@ a{color:inherit;text-decoration:none}button,input{font:inherit}.shell{max-width:
 .report-table th { color:var(--muted,#64748b); font-weight:600; }
 .report-table td small { display:block; color:var(--muted,#64748b); margin-top:4px; white-space:normal; }
 @media(max-width:640px){.report-card-head{flex-direction:column}.report-meta{text-align:left;grid-template-columns:repeat(4,auto);justify-content:start;align-items:center}}
+
+.pilot-portal-next{margin-top:18px;padding:18px;border:1px solid rgba(104,225,223,.28);border-radius:14px;background:rgba(16,26,43,.72)}
+.pilot-portal-next h3{font:700 16px Manrope;margin:0 0 8px}
+.pilot-portal-next p{font-size:13px;line-height:1.65;color:#aab8ce;margin:0 0 14px}
+.participant-portal-summary{margin:18px 0}
+.participant-portal-summary h2{font:750 22px Manrope;margin:8px 0}
+.participant-portal-summary>p{color:#aab8ce}
+.participant-portal-summary .pilot-form-grid>div{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--line);border-radius:12px}
+.participant-portal-summary .pilot-form-grid small{font-size:11px;color:var(--muted)}
+.participant-portal-summary .pilot-form-grid strong{font-size:13px}
+.participant-portal-form{max-width:900px;margin:0 auto}
