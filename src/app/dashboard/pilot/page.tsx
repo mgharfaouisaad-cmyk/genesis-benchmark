@@ -531,7 +531,7 @@ export default function PilotProgramPage() {
             <div><strong>{person.subject_name}</strong><p>{person.invitee_email ?? "Invitation en préparation"}</p><small>{person.legal_name ?? "Entreprise marocaine"}</small></div>
             <div className="pilot-person-status">
               <span className="status"><i/>{statusNames[person.participation_status] ?? person.participation_status}</span>
-              <small>{person.revoked_at ? "Accès révoqué" : person.response_status === "accepted" ? (person.consent_to_aggregate ? "Agrégation autorisée" : "Participation seule") : person.response_status === "declined" ? "Invitation refusée" : person.expires_at ? `Expire le ${new Date(person.expires_at).toLocaleDateString("fr-FR")}` : "En attente"}</small>
+              <small>{person.revoked_at ? (person.response_status === "accepted" ? "Accès révoqué" : "Invitation annulée") : person.response_status === "accepted" ? (person.consent_to_aggregate ? "Agrégation autorisée" : "Participation seule") : person.response_status === "declined" ? "Invitation refusée" : person.expires_at ? `Expire le ${new Date(person.expires_at).toLocaleDateString("fr-FR")}` : "En attente"}</small>
               {!person.revoked_at && person.invitation_id && person.response_status !== "declined" && <button type="button" className="pilot-decline" disabled={busy} onClick={()=>void revokeParticipantAccess(person)}>{person.response_status === "accepted" ? "Révoquer l’accès portail" : "Annuler l’invitation"}</button>}
             </div>
           </article>)}
