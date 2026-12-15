@@ -60,3 +60,14 @@ a{color:inherit;text-decoration:none}button,input{font:inherit}.shell{max-width:
 .pilot-review-reject{border:1px solid rgba(248,113,113,.35);background:rgba(248,113,113,.08);color:#fca5a5}
 .pilot-review button:disabled{opacity:.5;cursor:wait}
 @media(max-width:760px){.pilot-observation-head{align-items:flex-start;flex-direction:column}.pilot-review{grid-template-columns:1fr}.pilot-review>div{display:grid;grid-template-columns:1fr 1fr}}
+
+
+.pilot-engine { margin-top: 22px; }
+.pilot-engine-actions { display:flex; flex-wrap:wrap; gap:12px; margin:18px 0; }
+.pilot-readiness { border-top:1px solid var(--line, #e5e7eb); margin-top:18px; padding-top:16px; }
+.pilot-readiness .pilot-form-grid > div { display:flex; flex-direction:column; gap:5px; padding:12px; border:1px solid var(--line, #e5e7eb); border-radius:12px; }
+.pilot-readiness .pilot-form-grid strong { font-size:22px; }
+.pilot-readiness .pilot-form-grid small { color:var(--muted, #64748b); }
+.pilot-readiness ul { margin:14px 0 0; padding-left:20px; }
+.pilot-readiness li { margin:7px 0; }
+@media (max-width:640px) { .pilot-engine-actions { flex-direction:column; } .pilot-engine-actions .btn { width:100%; } }
