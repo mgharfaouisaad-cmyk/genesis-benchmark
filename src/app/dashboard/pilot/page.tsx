@@ -46,6 +46,7 @@ type Consent = {
   id: string; invitee_email: string; participation_accepted: boolean;
   aggregate_consent: boolean; response_at: string; consent_version: string;
 };
+type Readiness = { study_status: string; privacy_threshold: number; participants_total: number; participants_active_or_completed: number; participants_with_aggregate_consent: number; pending_invitations: number; observations_total: number; observations_verified: number; observations_unverified: number; observations_rejected: number; eligible_metric_cohorts: number; aggregation_ready: boolean; scoring_ready: boolean; reporting_stage_reached: boolean; ready_for_publication: boolean; blockers: string[] };
 type Observation = {
   id: string; study_subject_id: string; metric_id: string; numeric_value: number | null;
   period_start: string; period_end: string; verification_status: string;
@@ -58,6 +59,13 @@ const statusNames: Record<string, string> = {
   published: "Publié", archived: "Archivé", invited: "Invitation envoyée",
   active: "Participant confirmé", withdrawn: "Retiré", completed: "Terminé",
   unverified: "À vérifier", verified: "Vérifiée", rejected: "Rejetée"
+};
+const blockerNames: Record<string, string> = {
+  aggregation_opt_in_required: "L’étude doit autoriser les résultats agrégés.",
+  minimum_consented_cohort_not_reached: "Le nombre d’entreprises ayant accepté l’agrégation est inférieur au seuil.",
+  observations_require_review: "Des observations attendent encore une vérification.",
+  no_publishable_metric_cohort: "Aucun indicateur ne possède encore une cohorte publiable.",
+  study_not_in_analysis_stage: "La collecte doit être clôturée avant l’analyse."
 };
 const directionNames: Record<string, string> = {
   higher_is_better: "Plus élevé = mieux", lower_is_better: "Plus faible = mieux",
@@ -102,6 +110,8 @@ export default function PilotProgramPage() {
   const [sourceTitle, setSourceTitle] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
+  const [readiness, setReadiness] = useState<Readiness | null>(null);
+  const [engineResult, setEngineResult] = useState<{ scoring?: { scores_created?: number }; aggregation?: { slices_written?: number; slices_below_threshold?: number }; report_id?: string } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -217,7 +227,7 @@ export default function PilotProgramPage() {
         owner_id: userId, title: title.trim(), description: description.trim(),
         study_type: "sector", country_code: "MA", industry_id: industryId || null,
         period_start: periodStart || null, period_end: periodEnd || null,
-        minimum_cohort_size: 10, visibility: "private", status: "collecting",
+        minimum_cohort_size: 10, visibility: "aggregated", status: "collecting",
         methodology: { pilot_program: true, cohort_minimum: 10, country: "MA", consent_version: "pilot-consent-v1-2026-12" }
       }).select("id").single();
       if (studyError) throw studyError;
@@ -230,7 +240,7 @@ export default function PilotProgramPage() {
         throw programError;
       }
       setShowProgramForm(false);
-      setNotice("Programme pilote créé. La collecte est privée et le seuil de publication reste fixé à 10 entreprises.");
+      setNotice("Programme créé : les données individuelles restent privées ; seuls des résultats agrégés anonymisés pourront être publiés après consentement, vérification et seuil minimal de 10 entreprises.");
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Création du programme impossible.");
@@ -330,6 +340,38 @@ export default function PilotProgramPage() {
     } finally { setBusy(false); }
   }
 
+  async function checkReadiness() {
+    if (!activeProgram) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const supabase = createClient();
+      const { data, error: readinessError } = await supabase.rpc("benchmark_study_readiness", { p_study_id: activeProgram.study_id });
+      if (readinessError) throw readinessError;
+      setReadiness(data as Readiness);
+      setNotice("État de préparation actualisé. Consultez les points bloquants avant de lancer le calcul.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Impossible de vérifier la préparation de l’étude.");
+    } finally { setBusy(false); }
+  }
+
+  async function runBenchmark() {
+    if (!activeProgram) return;
+    setBusy(true); setError(""); setNotice(""); setEngineResult(null);
+    try {
+      const supabase = createClient();
+      const { data, error: engineError } = await supabase.functions.invoke("genesis-benchmark-publish", { body: { study_id: activeProgram.study_id } });
+      if (engineError) throw engineError;
+      if (!data?.success) throw new Error(data?.error ?? "Le moteur n’a pas confirmé la publication.");
+      setEngineResult(data);
+      setNotice("Benchmark calculé. Les agrégats anonymisés ont été publiés et le rapport a été généré.");
+      await load();
+      await checkReadiness();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Le calcul du benchmark a échoué.");
+      await checkReadiness();
+    } finally { setBusy(false); }
+  }
+
   async function copyInvite() {
     if (!inviteLink) return;
     try {
@@ -362,7 +404,7 @@ export default function PilotProgramPage() {
 
     {showProgramForm && <form className="authcard pilot-wide-form" onSubmit={createProgram}>
       <h2>Créer un programme pilote</h2>
-      <p>Une étude sectorielle privée avec un seuil de publication fixé à 10 entreprises minimum.</p>
+      <p>Les données individuelles restent privées. Seuls les résultats statistiques agrégés et anonymisés peuvent être publiés, après consentement explicite et vérification. Seuil minimal : 10 entreprises par cohorte.</p>
       <label className="field">Nom du programme</label>
       <input required value={title} onChange={e=>setTitle(e.target.value)} maxLength={120}/>
       <label className="field">Description</label>
@@ -389,7 +431,26 @@ export default function PilotProgramPage() {
         <section className="feature pilot-progress">
           <div className="pilot-progress-head"><div><h3>{activeProgram.title}</h3><p>{statusNames[activeProgram.status] ?? activeProgram.status} · Maroc · Cohorte minimale : {activeProgram.minimum_cohort_size}</p></div><span>{accepted}/{activeProgram.target_companies}</span></div>
           <div className="pilot-progress-track"><span style={{width:`${progress}%`}}/></div>
-          <p>Les résultats comparatifs restent non publiables tant que la cohorte n'atteint pas le seuil requis et que les observations ne sont pas vérifiées.</p>
+          <p>Les résultats comparatifs restent non publiables tant que le consentement, la vérification et le seuil minimal ne sont pas réunis.</p>
+        </section>
+
+        <section className="feature pilot-engine">
+          <div className="sectionhead"><div><h2>Analyse et publication du benchmark</h2><p>Contrôle de préparation, calcul statistique et rapport</p></div></div>
+          <p>Le moteur ne retient que les entreprises actives ayant accepté l’agrégation, les observations vérifiées, les périodes compatibles et les cohortes atteignant au moins 10 entreprises. Les données nominatives restent dans votre espace privé.</p>
+          <div className="pilot-engine-actions">
+            <button className="btn pilot-small-btn" type="button" disabled={busy} onClick={()=>void checkReadiness()}>{busy ? "Vérification…" : "Vérifier la préparation"}</button>
+            <button className="btn" type="button" disabled={busy || activeProgram.status === "published"} onClick={()=>void runBenchmark()}>{busy ? "Calcul en cours…" : "Calculer et publier les agrégats anonymisés"}</button>
+          </div>
+          {readiness && <div className="pilot-readiness">
+            <div className="pilot-form-grid">
+              <div><strong>{readiness.participants_with_aggregate_consent}/{readiness.privacy_threshold}</strong><small>Consentements d’agrégation</small></div>
+              <div><strong>{readiness.observations_verified}</strong><small>Observations vérifiées</small></div>
+              <div><strong>{readiness.observations_unverified}</strong><small>À vérifier</small></div>
+              <div><strong>{readiness.eligible_metric_cohorts}</strong><small>Cohortes éligibles</small></div>
+            </div>
+            {readiness.blockers.length ? <ul>{readiness.blockers.map(blocker=><li key={blocker}>{blockerNames[blocker] ?? blocker}</li>)}</ul> : <p>La préparation est satisfaisante pour le calcul et la publication des résultats agrégés.</p>}
+          </div>}
+          {engineResult?.report_id && <p className="pilot-hint">Rapport créé : {engineResult.report_id} · {engineResult.scoring?.scores_created ?? 0} scores · {engineResult.aggregation?.slices_written ?? 0} agrégats publiés.</p>}
         </section>
 
         <div className="sectionhead">
