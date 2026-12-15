@@ -6,6 +6,30 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 
 type Industry = { id: string; name: string; code: string };
+const industryLabels: Record<string, string> = {
+  isic_r4_a: "Agriculture, élevage, forêt et pêche",
+  isic_r4_b: "Industries extractives et mines",
+  isic_r4_c: "Industrie manufacturière",
+  isic_r4_d: "Électricité, gaz et énergie",
+  isic_r4_e: "Eau, assainissement et gestion des déchets",
+  isic_r4_f: "Construction et BTP",
+  isic_r4_g: "Commerce et réparation automobile",
+  isic_r4_h: "Transport et entreposage",
+  isic_r4_i: "Hébergement, restauration et tourisme",
+  isic_r4_j: "Information, communication et numérique",
+  isic_r4_k: "Banque, finance et assurance",
+  isic_r4_l: "Immobilier et activités foncières",
+  isic_r4_m: "Conseil, ingénierie et services professionnels",
+  isic_r4_n: "Services administratifs et soutien aux entreprises",
+  isic_r4_o: "Administration publique et défense",
+  isic_r4_p: "Éducation et formation",
+  isic_r4_q: "Santé et action sociale",
+  isic_r4_r: "Culture, loisirs et divertissement",
+  isic_r4_s: "Autres services",
+  isic_r4_t: "Services domestiques et activités des ménages",
+  isic_r4_u: "Organisations et organismes extraterritoriaux"
+};
+const industryLabel = (industry: Industry) => industryLabels[industry.code] ?? industry.name;
 type Metric = { id: string; metric_code: string; name: string; category: string; unit: string; value_type: string; direction: string };
 type Program = {
   id: string; study_id: string; target_companies: number; consent_version: string;
@@ -97,11 +121,11 @@ export default function PilotProgramPage() {
         supabase.from("benchmark_metric_catalog").select("id,metric_code,name,category,unit,value_type,direction").eq("active", true).order("category").order("name")
       ]);
       if (industryResult.error) throw industryResult.error;
+      const industryRows = (industryResult.data ?? []) as Industry[];
+      setIndustries(industryRows);
       if (programResult.error) throw programResult.error;
       if (metricResult.error) throw metricResult.error;
-      const industryRows = (industryResult.data ?? []) as Industry[];
       const metricRows = (metricResult.data ?? []) as Metric[];
-      setIndustries(industryRows);
       setMetrics(metricRows);
       if (industryRows.length) setIndustryId(current => current || industryRows[0].id);
       if (metricRows.length) setSelectedMetricId(current => current || metricRows[0].id);
@@ -344,7 +368,7 @@ export default function PilotProgramPage() {
       <label className="field">Description</label>
       <textarea value={description} onChange={e=>setDescription(e.target.value)} rows={3}/>
       <div className="pilot-form-grid">
-        <div><label className="field">Secteur</label><select value={industryId} onChange={e=>setIndustryId(e.target.value)} required><option value="">Choisir un secteur</option>{industries.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select></div>
+        <div><label className="field">Secteur d'activité ({industries.length})</label><select value={industryId} onChange={e=>setIndustryId(e.target.value)} required disabled={industries.length===0}><option value="">{industries.length ? "Choisir un secteur" : "Aucun secteur chargé — actualisez la page"}</option>{industries.map(i=><option key={i.id} value={i.id}>{industryLabel(i)}</option>)}</select></div>
         <div><label className="field">Objectif d'entreprises</label><input type="number" min="10" max="100" value={targetCompanies} onChange={e=>setTargetCompanies(e.target.value)} required/></div>
         <div><label className="field">Début de la période</label><input type="date" value={periodStart} onChange={e=>setPeriodStart(e.target.value)}/></div>
         <div><label className="field">Fin de la période</label><input type="date" value={periodEnd} onChange={e=>setPeriodEnd(e.target.value)}/></div>
