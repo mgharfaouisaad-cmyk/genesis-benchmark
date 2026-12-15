@@ -18,6 +18,12 @@ type Mapping = {
   industry_id: string; metric_id: string; relevance: string;
   required_for_profile: boolean; methodology_note: string | null;
 };
+type ComparisonProfile = {
+  activity_id: string; metric_id: string; comparison_review_status: string;
+  normalization_method: string; canonical_unit: string | null;
+  denominator: string | null; period_granularity: string;
+  minimum_sample_size: number;
+};
 
 const typeLabel: Record<string,string> = {
   sector: "Secteur", subsector: "Sous-secteur", activity: "Activité", profession: "Métier"
@@ -34,6 +40,7 @@ export default function IndustryCataloguePage() {
   const [nodes,setNodes] = useState<Node[]>([]);
   const [metrics,setMetrics] = useState<Metric[]>([]);
   const [mappings,setMappings] = useState<Mapping[]>([]);
+  const [profiles,setProfiles] = useState<ComparisonProfile[]>([]);
   const [selectedId,setSelectedId] = useState("");
   const [search,setSearch] = useState("");
   const [loading,setLoading] = useState(true);
@@ -44,17 +51,20 @@ export default function IndustryCataloguePage() {
     async function load() {
       try {
         const db = createClient();
-        const [n,m,x] = await Promise.all([
+        const [n,m,x,p] = await Promise.all([
           db.from("benchmark_industries").select("id,code,name,parent_id,node_type,description,localized_names,sort_order,active").eq("active",true).order("sort_order").order("name"),
           db.from("benchmark_metric_catalog").select("id,metric_code,name,category,description,unit,value_type,direction,metadata").eq("active",true).is("owner_id",null).order("category").order("name"),
-          db.from("benchmark_industry_metric_map").select("industry_id,metric_id,relevance,required_for_profile,methodology_note").eq("active",true)
+          db.from("benchmark_industry_metric_map").select("industry_id,metric_id,relevance,required_for_profile,methodology_note").eq("active",true),
+          db.from("benchmark_activity_metric_profile").select("activity_id,metric_id,comparison_review_status,normalization_method,canonical_unit,denominator,period_granularity,minimum_sample_size")
         ]);
         if (n.error) throw n.error;
         if (m.error) throw m.error;
         if (x.error) throw x.error;
+        if (p.error) throw p.error;
         if (!alive) return;
         const nodeRows = (n.data ?? []) as Node[];
         setNodes(nodeRows); setMetrics((m.data ?? []) as Metric[]); setMappings((x.data ?? []) as Mapping[]);
+        setProfiles((p.data ?? []) as ComparisonProfile[]);
         setSelectedId(nodeRows.find(v=>v.node_type==="sector")?.id ?? "");
       } catch(e) {
         if (alive) setError(e instanceof Error ? e.message : "Impossible de charger le catalogue sectoriel.");
@@ -149,6 +159,11 @@ export default function IndustryCataloguePage() {
           <p className="pilot-hint">Périmètre d’affectation : {label(nodes.find(n=>n.id===mapping.industry_id) ?? selected!)}</p>
           <p className="pilot-hint"><strong>Règle de lecture :</strong> {directionLabel[metric!.direction] ?? metric!.direction}{mapping.required_for_profile ? " · Requis pour le profil métier" : ""}</p>
           {mapping.methodology_note && <p className="pilot-hint">{mapping.methodology_note}</p>}
+          {(() => {
+            const profile = profiles.find(v => v.activity_id === selectedId && v.metric_id === metric!.id);
+            if (!profile) return <p className="pilot-hint"><strong>Comparabilité :</strong> profil méthodologique non configuré.</p>;
+            return <p className="pilot-hint"><strong>Comparabilité :</strong> {profile.comparison_review_status === "approved" ? "Validée" : profile.comparison_review_status === "blocked" ? "Bloquée" : "En attente de validation"} · normalisation : {profile.normalization_method} · période : {profile.period_granularity} · échantillon minimal : {profile.minimum_sample_size}{profile.denominator ? " · dénominateur : " + profile.denominator : ""}</p>;
+          })()}
           {metric!.metadata?.formula && <p className="pilot-hint"><strong>Formule :</strong> <code>{metric!.metadata.formula}</code></p>}
         </article>)}
       </div> : <p className="lead">Aucun indicateur spécialisé n’est encore affecté à ce niveau. Les indicateurs hérités du secteur parent seront intégrés dans la prochaine étape du moteur de sélection.</p>}
