@@ -532,7 +532,7 @@ export default function PilotProgramPage() {
             <div className="pilot-person-status">
               <span className="status"><i/>{statusNames[person.participation_status] ?? person.participation_status}</span>
               <small>{person.revoked_at ? "Accès révoqué" : person.response_status === "accepted" ? (person.consent_to_aggregate ? "Agrégation autorisée" : "Participation seule") : person.response_status === "declined" ? "Invitation refusée" : person.expires_at ? `Expire le ${new Date(person.expires_at).toLocaleDateString("fr-FR")}` : "En attente"}</small>
-              {person.response_status === "accepted" && !person.revoked_at && person.invitation_id && <button type="button" className="pilot-decline" disabled={busy} onClick={()=>void revokeParticipantAccess(person)}>Révoquer l’accès portail</button>}
+              {!person.revoked_at && person.invitation_id && person.response_status !== "declined" && <button type="button" className="pilot-decline" disabled={busy} onClick={()=>void revokeParticipantAccess(person)}>{person.response_status === "accepted" ? "Révoquer l’accès portail" : "Annuler l’invitation"}</button>}
             </div>
           </article>)}
         </section>
