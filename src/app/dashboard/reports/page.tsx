@@ -14,7 +14,6 @@ type Score = {
   peer_count: number;
   percentile_rank: number | null;
   performance_score: number | null;
-  direction: string;
   comparison_median: number | null;
   gap_from_median_pct: number | null;
   direction: string;
