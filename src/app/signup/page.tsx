@@ -32,7 +32,7 @@ export default function SignupPage() {
         email: email.trim().toLowerCase(),
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/dashboard/company`,
+          emailRedirectTo: window.location.origin,
           data: {
             full_name: fullName.trim(),
             organization_name: organization.trim()
