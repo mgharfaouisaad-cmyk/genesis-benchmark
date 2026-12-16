@@ -52,7 +52,7 @@ export default function CompanyProfilePage() {
         });
         const {data:r,error:readinessError}=await db.rpc("benchmark_subject_profile_readiness",{p_subject_id:current.id});
         if(!readinessError && Array.isArray(r) && r[0]) setReadiness(r[0]);
-      } else { setForm({...blank,industry:nodes.find(n=>n.node_type==="activity")?.id??nodes[0]?.id??""}); }
+      } else { setForm({...blank,name:String(user.user_metadata?.organization_name??""),industry:nodes.find(n=>n.node_type==="activity")?.id??nodes[0]?.id??""}); }
     } catch(e) { setError(e instanceof Error?e.message:"Impossible de charger le profil entreprise."); }
     finally { setLoading(false); }
   },[]);
