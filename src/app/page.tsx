@@ -17,8 +17,17 @@ export default function Home() {
       const supabase = createClient();
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("Session introuvable après connexion.");
+      const { data: companies, error: companyError } = await supabase
+        .from("benchmark_subjects")
+        .select("id")
+        .eq("owner_id", user.id)
+        .eq("subject_type", "company")
+        .limit(1);
+      if (companyError) throw companyError;
       setMessage("Connexion réussie. Votre session sécurisée est active.");
-      window.location.assign("/dashboard");
+      window.location.assign(companies?.length ? "/dashboard" : "/dashboard/company");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Connexion impossible. Vérifiez vos identifiants.");
     } finally { setBusy(false); }
