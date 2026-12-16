@@ -32,7 +32,7 @@ export default function SignupPage() {
         email: email.trim().toLowerCase(),
         password,
         options: {
-          emailRedirectTo: window.location.origin,
+          emailRedirectTo: `${window.location.origin}/dashboard/company`,
           data: {
             full_name: fullName.trim(),
             organization_name: organization.trim()
@@ -41,7 +41,7 @@ export default function SignupPage() {
       });
       if (signUpError) throw signUpError;
       if (data.session) {
-        window.location.assign("/dashboard");
+        window.location.assign("/dashboard/company");
         return;
       }
       setMessage("Votre demande d’inscription a été enregistrée. Consultez votre boîte e-mail pour confirmer votre adresse, puis connectez-vous.");
@@ -67,11 +67,11 @@ export default function SignupPage() {
     </section>
     <form className="authcard" onSubmit={register}>
       <h2>Créer mon compte</h2>
-      <p>Votre compte vous permettra d’accéder à votre espace privé. La création d’une étude et l’inscription de votre organisation se feront ensuite depuis la plateforme.</p>
+      <p>Créez votre compte professionnel, puis complétez immédiatement le profil de votre entreprise pour accéder aux comparaisons pertinentes.</p>
       <label className="field" htmlFor="fullName">Nom complet</label>
       <input id="fullName" type="text" autoComplete="name" required maxLength={120} value={fullName} onChange={e=>setFullName(e.target.value)} placeholder="Votre nom et prénom"/>
-      <label className="field" htmlFor="organization">Organisation <span style={{opacity:.65}}>(facultatif)</span></label>
-      <input id="organization" type="text" autoComplete="organization" maxLength={160} value={organization} onChange={e=>setOrganization(e.target.value)} placeholder="Nom de votre entreprise ou établissement"/>
+      <label className="field" htmlFor="organization">Organisation</label>
+      <input id="organization" type="text" autoComplete="organization" maxLength={160} required value={organization} onChange={e=>setOrganization(e.target.value)} placeholder="Nom de votre entreprise"/>
       <label className="field" htmlFor="email">Adresse e-mail professionnelle</label>
       <input id="email" type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="vous@entreprise.com"/>
       <label className="field" htmlFor="password">Mot de passe</label>
